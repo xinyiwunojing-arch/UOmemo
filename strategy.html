@@ -137,8 +137,15 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
   route.stages.forEach(id => { groups[groups.length - 1].push(id); if (secs.slice(0, -1).includes(id)) groups.push([]); });
   const nameOf = id => byId[id] ? byId[id].名前 : id;
   const titles = groups.map((g, i) => `${nameOf(secs[i] || g[g.length - 1])}まで`);
-  // おすすめ度がこの段階(段階名。例：司祭の行方まで)で S の装備の種類の数
-  const sCount = i => `この段階のS装備：${gear.flat().filter(x => (x.おすすめ度 || {})[titles[i]] === "S").length}個`;
+  // 主要な装備品：おすすめ度がこの段階(段階名。例：司祭の行方まで)で S の装備を、武器・盾・アクセサリに分けて数と名前で出す
+  // 開いた中の名前は個別ページ(item.html)へのリンク。閉じた状態では合計数だけ見える
+  const GEAR = [["weapons", "武器"], ["shields", "盾"], ["accessories", "アクセサリ"]];
+  const sList = i => {
+    const lists = gear.map(g => g.filter(x => (x.おすすめ度 || {})[titles[i]] === "S"));
+    const lines = lists.map((l, j) => l.length ? `<li>${GEAR[j][1]}(${l.length})：${l.map(x =>
+      `<a href="item.html?k=${GEAR[j][0]}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>`).join("、")}</li>` : "").join("");
+    return `<details><summary>この段階の主要な装備品：${lists.flat().length}個</summary><ul>${lines}</ul></details>`;
+  };
   const q = Number(new URLSearchParams(location.search).get("p"));
   const p = q >= 1 && q <= groups.length ? q : 1;
   const view = new URLSearchParams(location.search).get("v") === "quests" ? "quests" : "party";
@@ -161,7 +168,7 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
     tabs.onclick = () => { location.href = url(i, view === "quests" ? "party" : "quests"); };
     document.getElementById("content").innerHTML = view === "quests"
       ? render(groups[i].flatMap(id => byId[id] ? [row(byId[id]), ...fqAfter(byId[id])] : [{ id, 状態: "stages.json に未登録" }]), "stages")
-      : `<p>${esc(sCount(i))}</p>` + party(parties[i]);
+      : sList(i) + party(parties[i]);
   }
   document.getElementById("memo").innerHTML = route.memo && route.memo.length ? render(route.memo) : "";
 }).catch(e => {
