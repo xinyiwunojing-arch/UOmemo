@@ -79,9 +79,12 @@ const equipHtml = (x, sk, classes, lv) => {
     + `</tbody></table>`
     + (has(x.装備スキル) ? `<h2>装備スキル</h2>${skillTable(x.装備スキル, sk)}` : "")
     + (k === "weapons" || x.装備可能クラス ? `<h2>装備可能クラス</h2>${classTable(x, classes)}` : "")
-    + rest.map(([k, v]) => `<h2>${esc(k)}</h2>` + (k === "入手方法" ? howTable(v, lv)
+    + rest.map(([k, v]) => `<h2>${esc(k)}</h2>` + (k === "入手方法" ? howTable(v, lv) : k === "おすすめ度" ? rankTable(v)
         : `<p>${esc(Array.isArray(v) ? v.join("、") : v)}</p>`)).join("");
 };
+// おすすめ度(段階名 → S・A・B と 総合)は 段階｜おすすめ度 の表にする。空(まだ入手できない段階)は「-」
+const rankTable = v => typeof v !== "object" ? `<p>${esc(v)}</p>`
+  : `<table class="rank"><tbody>${Object.entries(v).map(([s, r]) => `<tr><th>${esc(s)}</th><td>${esc(r || "-")}</td></tr>`).join("")}</tbody></table>`;
 // 入手方法を「／」で分けて、種類ごとに小見出しを付け、その下に1列の表で並べる(同じ種類のものは1つの小見出しにまとめる)
 //   購入(12000G)：コルニア(港町ウーヴリール、闇商人)→ 購入｜値段(12000G)は表の上に書き、表は エリア｜町 の2列(エリアは同じものを縦にまとめる)
 //   クエスト「名前」：備考 → クエスト｜名前(Lv.)｜備考(Lv は data/stages.json の敵Lv。無いときは名前だけ)　／　闘技場の…・闘技場で… → 闘技場｜…　／　天のかけら交換所で… → 天のかけら交換所｜…
