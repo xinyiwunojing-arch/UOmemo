@@ -72,7 +72,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":
 
 // 値の形に合わせて表示する(項目名は書きながら決めるため、決め打ちしない)
 //   文字列 → 段落 / 文字列の配列 → 箇条書き / オブジェクトの配列 → 表
-// chk を渡すと、表の各行の先頭にチェック欄を付ける(「chk:行の id」で保存)
+// chk を渡すと、表の各行の先頭にチェック欄を付ける(「chk:行の id」で保存。id に「:」が入っていればそのまま保存の名前にする)
 function render(v, chk) {
   if (v == null || (Array.isArray(v) && v.length === 0)) return '<p class="empty">(未記入)</p>';
   if (typeof v !== "object") return `<p>${esc(v)}</p>`;
@@ -80,7 +80,7 @@ function render(v, chk) {
   if (v.every(x => typeof x !== "object")) return `<ul>${v.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const keys = [...new Set(v.flatMap(Object.keys))].filter(k => k !== "id");  // id は表示しない
   const cell = x => x == null ? "" : esc(Array.isArray(x) ? x.join("、") : x);
-  const box = r => { const key = `${chk}:${r.id}`;
+  const box = r => { const key = String(r.id).includes(":") ? r.id : `${chk}:${r.id}`;
     return `<td class="chk"><input type="checkbox" data-check="${esc(key)}"${checks[key] ? " checked" : ""} aria-label="チェック"></td>`; };
   return `<div class="wrap"><table><thead><tr>${chk ? '<th class="chk">✓</th>' : ""}${keys.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead>
     <tbody>${v.map(r => `<tr>${chk ? box(r) : ""}${keys.map(k => { const c = cell(r[k]);
@@ -105,7 +105,7 @@ const load = f => fetch(`data/${f}.json`, { cache: "no-cache" }).then(r => { if 
 const AREA = { c: "コルニア", d: "ドラケンガルド", e: "エルヘイム", b: "バストリアス", a: "アルビオン" };
 
 // parties.json が読めなくてもクエスト一覧は出せるようにする
-Promise.all([load("route"), load("stages"), load("parties").catch(() => [])]).then(([route, stages, parties]) => {
+Promise.all([load("route"), load("stages"), load("parties").catch(() => []), load("fieldquests").catch(() => [])]).then(([route, stages, parties, fqs]) => {
   const byId = Object.fromEntries(stages.map(s => [s.id, s]));
   // 敵Lv は名前の後ろに「(Lv.N)」として付け、列としては出さない
   // 加入キャラは「加入：○○」として解放要素の先頭にまとめ、列としては出さない
@@ -118,6 +118,17 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => [])]).th
     return { id: s.id, 名前: s.敵Lv != null ? `${s.名前}(Lv.${s.敵Lv})` : s.名前, エリア: AREA[s.id[0]] || "", 解放要素: parts.join("\n"),
              報酬: s.報酬 || "" };
   };
+  // フィールドクエストは、発生場所を解放したステージ(解放拠点、または解放要素の「施設：○○」)の直後に出す
+  // id を「fieldquests:qc1」にして、チェックを field.html と共有する
+  // 発生場所では決まらないフィールドクエストの置き場所(id → [[直後に置くステージ, 名前に付ける区分], …])
+  // 古代の魔法陣は最初の魔法陣で受注し、最後の魔法陣でクリアする。受注の行はチェックを field.html と共有しない
+  const FQ_PLACE = { qc2: [["c27", "受注"], ["c36", "クリア"]], qc5: [["c02", ""]], qc19: [["c29", ""]], qa1: [["a07", ""]] };
+  // 区分が「受注」の行は備考(加入など)だけ、「クリア」の行は報酬だけを出す。区分がなければ両方出す
+  const fqRow = (f, tag = "") => ({ id: `fieldquests:${f.id}${tag === "受注" ? "-受注" : ""}`, 名前: `${f.名前}(フィールド${tag ? `・${tag}` : ""})`, エリア: AREA[f.id[1]] || "",
+                        解放要素: [`発生：${f.発生場所}`, tag !== "クリア" && f.備考].filter(Boolean).join("\n"), 報酬: tag !== "受注" && f.報酬 || "" });
+  const fqAfter = s => fqs.flatMap(f => FQ_PLACE[f.id]
+    ? FQ_PLACE[f.id].filter(([id]) => id === s.id).map(([, tag]) => fqRow(f, tag))
+    : (s.解放拠点 || []).includes(f.発生場所) || (s.解放要素 || []).includes(`施設：${f.発生場所}`) ? [fqRow(f)] : []);
   // ボス戦の後ろで区切る。最後のボス(一角獣の覇王)のページはその後のステージまで含める
   const secs = route.sections || [];
   const groups = [[]];
@@ -145,7 +156,7 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => [])]).th
     tabs.querySelectorAll("span").forEach(x => x.classList.toggle("on", x.dataset.v === view));
     tabs.onclick = () => { location.href = url(i, view === "quests" ? "party" : "quests"); };
     document.getElementById("content").innerHTML = view === "quests"
-      ? render(groups[i].map(id => byId[id] ? row(byId[id]) : { id, 状態: "stages.json に未登録" }), "stages")
+      ? render(groups[i].flatMap(id => byId[id] ? [row(byId[id]), ...fqAfter(byId[id])] : [{ id, 状態: "stages.json に未登録" }]), "stages")
       : party(parties[i]);
   }
   document.getElementById("memo").innerHTML = route.memo && route.memo.length ? render(route.memo) : "";
