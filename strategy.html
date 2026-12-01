@@ -21,6 +21,8 @@ table { border-collapse:collapse; width:100%; font-size:.95rem; }
 th, td { border:1px solid var(--line); padding:.35rem .5rem; text-align:left; vertical-align:top; white-space:pre-line; }
 th { background:var(--head); white-space:nowrap; }
 .empty, .err { color:var(--sub); }
+/* 目指す編成とクエスト一覧の切り替え(今見ている方は太字にする) */
+#tabs { margin:.5rem 0 1rem; }
 /* チェック欄(各行の先頭) */
 th.chk, td.chk { width:1.5rem; text-align:center; }
 td.chk input { width:1.2rem; height:1.2rem; margin:0; }
@@ -54,12 +56,14 @@ td.chk input { width:1.2rem; height:1.2rem; margin:0; }
   <nav><a href="index.html">← 目次</a></nav>
   <h1 id="title">攻略メモ</h1>
   <nav id="pager"></nav>
-  <div id="stages">読み込み中…</div>
+  <nav id="tabs"></nav>
+  <div id="content">読み込み中…</div>
   <div id="memo"></div>
 </main>
 <script>
-// data/route.json の stages に並べた順で、全エリアのステージを表示する
-// sections のボス戦で区切ってページを分ける(strategy.html?p=1〜)。p がなければ1ページ目を出す
+// 段階(sections のボス戦で区切ったページ。strategy.html?p=1〜)ごとに、目指す編成とクエスト一覧を切り替えて表示する
+// p がなければ1ページ目、v=quests ならクエスト一覧、なければ目指す編成を出す
+// 目指す編成は data/parties.json の並び順、クエスト一覧は data/route.json の stages に並べた順で全エリアのステージを出す
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 // 値の形に合わせて表示する(項目名は書きながら決めるため、決め打ちしない)
@@ -96,7 +100,8 @@ const load = f => fetch(`data/${f}.json`, { cache: "no-cache" }).then(r => { if 
 // id の頭文字からエリア名を出す
 const AREA = { c: "コルニア", d: "ドラケンガルド", e: "エルヘイム", b: "バストリアス", a: "アルビオン" };
 
-Promise.all([load("route"), load("stages")]).then(([route, stages]) => {
+// parties.json が読めなくてもクエスト一覧は出せるようにする
+Promise.all([load("route"), load("stages"), load("parties").catch(() => [])]).then(([route, stages, parties]) => {
   const byId = Object.fromEntries(stages.map(s => [s.id, s]));
   // 敵Lv は名前の後ろに「(Lv.N)」として付け、列としては出さない
   // 加入キャラは「加入：○○」として解放要素の先頭にまとめ、列としては出さない
@@ -115,17 +120,29 @@ Promise.all([load("route"), load("stages")]).then(([route, stages]) => {
   const titles = groups.map((g, i) => `${nameOf(secs[i] || g[g.length - 1])}まで`);
   const q = Number(new URLSearchParams(location.search).get("p"));
   const p = q >= 1 && q <= groups.length ? q : 1;
-  const link = i => `<a href="strategy.html?p=${i + 1}">${esc(titles[i])}</a>`;
+  const view = new URLSearchParams(location.search).get("v") === "quests" ? "quests" : "party";
+  const url = (i, v) => `strategy.html?p=${i + 1}${v === "quests" ? "&v=quests" : ""}`;
+  const link = i => `<a href="${url(i, view)}">${esc(titles[i])}</a>`;  // 前後の段階へは今の表示のまま移る
+  // 目指す編成：編成・前提を1行にまとめ、部隊を前列・後列の表、メモを箇条書きにする
+  const party = s => {
+    if (!s) return '<p class="empty">(未記入)</p>';
+    const info = [s.編成 && `編成：${s.編成}`, s.前提 && `前提：${s.前提}`].filter(Boolean).join("　");
+    return (info ? `<p>${esc(info)}</p>` : "") + render(s.部隊) + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
+  };
   {
     const i = p - 1;
     document.title = titles[i];
     document.getElementById("title").textContent = titles[i];
     document.getElementById("pager").innerHTML = [i > 0 ? `← ${link(i - 1)}` : "", i < groups.length - 1 ? `${link(i + 1)} →` : ""].filter(Boolean).join("　｜　");
-    document.getElementById("stages").innerHTML = render(groups[i].map(id => byId[id] ? row(byId[id]) : { id, 状態: "stages.json に未登録" }), "stages");
+    document.getElementById("tabs").innerHTML = [["party", "目指す編成"], ["quests", "クエスト一覧"]]
+      .map(([v, t]) => v === view ? `<b>${t}</b>` : `<a href="${url(i, v)}">${t}</a>`).join("　｜　");
+    document.getElementById("content").innerHTML = view === "quests"
+      ? render(groups[i].map(id => byId[id] ? row(byId[id]) : { id, 状態: "stages.json に未登録" }), "stages")
+      : party(parties[i]);
   }
   document.getElementById("memo").innerHTML = route.memo && route.memo.length ? render(route.memo) : "";
 }).catch(e => {
-  document.getElementById("stages").innerHTML = `<p class="err">${esc(e.message)}</p>`;
+  document.getElementById("content").innerHTML = `<p class="err">${esc(e.message)}</p>`;
 });
 </script>
 </body>
