@@ -23,6 +23,7 @@ th { background:var(--head); white-space:nowrap; }
 .empty, .err { color:var(--sub); }
 /* 目指す編成とクエスト一覧の切り替え(今見ている方は太字にする) */
 #tabs { margin:.5rem 0 1rem; }
+.note { color:var(--sub); font-size:.9rem; }
 /* チェック欄(各行の先頭) */
 th.chk, td.chk { width:1.5rem; text-align:center; }
 td.chk input { width:1.2rem; height:1.2rem; margin:0; }
@@ -123,11 +124,12 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => [])]).th
   const view = new URLSearchParams(location.search).get("v") === "quests" ? "quests" : "party";
   const url = (i, v) => `strategy.html?p=${i + 1}${v === "quests" ? "&v=quests" : ""}`;
   const link = i => `<a href="${url(i, view)}">${esc(titles[i])}</a>`;  // 前後の段階へは今の表示のまま移る
-  // 目指す編成：編成・前提を1行にまとめ、部隊を前列・後列の表、メモを箇条書きにする
+  // 目指す編成：編成・前提を1行にまとめ、部隊を前列・後列の表、メモを箇条書きにする。部隊がある段階だけ表の下に★の説明を出す
   const party = s => {
     if (!s) return '<p class="empty">(未記入)</p>';
     const info = [s.編成 && `編成：${s.編成}`, s.前提 && `前提：${s.前提}`].filter(Boolean).join("　");
-    return (info ? `<p>${esc(info)}</p>` : "") + render(s.部隊) + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
+    const note = s.部隊 && s.部隊.length ? '<p class="note">★はリーダー</p>' : "";
+    return (info ? `<p>${esc(info)}</p>` : "") + render(s.部隊) + note + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
   };
   {
     const i = p - 1;
