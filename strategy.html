@@ -27,8 +27,7 @@ th { background:var(--head); white-space:nowrap; }
 #tabs span + span { border-left:1px solid var(--line); }
 #tabs span.on { background:var(--head); font-weight:bold; }
 .note { color:var(--sub); font-size:.9rem; }
-/* 前後の段階へのリンク。上は目次と同じ行(左に目次、右に前後の段階)、下は表の後に区切り線を付けて置く(表示切替ボタンから離すため) */
-nav.top { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.25rem 1rem; }
+/* 前後の段階へのリンク。上はタイトルの上、下は表の後に区切り線を付けて置く(表示切替ボタンから離すため) */
 #pager-bottom { margin-top:2rem; padding-top:.5rem; border-top:1px solid var(--line); }
 #pager-bottom:empty { display:none; }
 /* チェック欄(各行の先頭) */
@@ -60,8 +59,9 @@ td.chk input { width:1.2rem; height:1.2rem; margin:0; }
 </style>
 </head>
 <body>
+<script src="header.js"></script>
 <main>
-  <nav class="top"><a href="index.html">← 目次</a><span id="pager-top"></span></nav>
+  <nav id="pager-top"></nav>
   <h1 id="title">攻略メモ</h1>
   <button id="tabs"><span data-v="party">編成案</span><span data-v="quests">クエスト一覧</span></button>
   <div id="content">読み込み中…</div>
@@ -159,7 +159,7 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
     const i = p - 1;
     document.title = titles[i];
     document.getElementById("title").textContent = titles[i];
-    // 前後の段階へのリンクは、上(目次の行)と下(表の後)の両方に出す
+    // 前後の段階へのリンクは、上(タイトルの上)と下(表の後)の両方に出す
     const pager = [i > 0 ? `← ${link(i - 1)}` : "", i < groups.length - 1 ? `${link(i + 1)} →` : ""].filter(Boolean).join("　｜　");
     document.getElementById("pager-top").innerHTML = pager;
     document.getElementById("pager-bottom").innerHTML = pager;
