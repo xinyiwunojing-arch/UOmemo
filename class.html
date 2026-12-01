@@ -110,10 +110,10 @@ const load = f => fetch(`data/${f}.json`, { cache: "no-cache" }).then(r => { if 
 const kv = rows => `<div class="wrap"><table class="kv"><tbody>${rows.map(([k, v]) =>
   `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div>`;
 
-// 攻略メモのページ名(strategy.html と同じ作り方：sections のボス戦の名前＋「まで」)
+// 攻略メモのページ名(strategy.html と同じ作り方：route.json の sectionNames。なければ sections のボス戦の名前＋「まで」)
 const strategyTitles = (route, stages) => {
   const byId = Object.fromEntries(stages.map(s => [s.id, s]));
-  return (route.sections || []).map(id => `${byId[id] ? byId[id].名前 : id}まで`);
+  return (route.sections || []).map((id, i) => (route.sectionNames || [])[i] || `${byId[id] ? byId[id].名前 : id}まで`);
 };
 
 // クラスの「解放」(例：「決起の矢先(Lv.2)」)のステージが、攻略メモの何段階目(0始まり)から使えるか
