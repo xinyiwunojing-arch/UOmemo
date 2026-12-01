@@ -21,8 +21,11 @@ table { border-collapse:collapse; width:100%; font-size:.95rem; }
 th, td { border:1px solid var(--line); padding:.35rem .5rem; text-align:left; vertical-align:top; white-space:pre-line; }
 th { background:var(--head); white-space:nowrap; }
 .empty, .err { color:var(--sub); }
-/* 目指す編成とクエスト一覧の切り替え(今見ている方は太字にする) */
-#tabs { margin:.5rem 0 1rem; }
+/* 編成案／クエスト一覧のバー(1つのボタン。押すたびに切り替わり、見ている側が濃くなる。classes.html の並び替えと同じ見た目) */
+#tabs { display:flex; width:100%; margin:.5rem 0 1rem; padding:0; overflow:hidden; font:inherit; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); cursor:pointer; }
+#tabs span { flex:1; padding:.35rem .6rem; text-align:center; }
+#tabs span + span { border-left:1px solid var(--line); }
+#tabs span.on { background:var(--head); font-weight:bold; }
 .note { color:var(--sub); font-size:.9rem; }
 /* チェック欄(各行の先頭) */
 th.chk, td.chk { width:1.5rem; text-align:center; }
@@ -57,14 +60,14 @@ td.chk input { width:1.2rem; height:1.2rem; margin:0; }
   <nav><a href="index.html">← 目次</a></nav>
   <h1 id="title">攻略メモ</h1>
   <nav id="pager"></nav>
-  <nav id="tabs"></nav>
+  <button id="tabs"><span data-v="party">編成案</span><span data-v="quests">クエスト一覧</span></button>
   <div id="content">読み込み中…</div>
   <div id="memo"></div>
 </main>
 <script>
-// 段階(sections のボス戦で区切ったページ。strategy.html?p=1〜)ごとに、目指す編成とクエスト一覧を切り替えて表示する
-// p がなければ1ページ目、v=quests ならクエスト一覧、なければ目指す編成を出す
-// 目指す編成は data/parties.json の並び順、クエスト一覧は data/route.json の stages に並べた順で全エリアのステージを出す
+// 段階(sections のボス戦で区切ったページ。strategy.html?p=1〜)ごとに、編成案とクエスト一覧を切り替えて表示する
+// p がなければ1ページ目、v=quests ならクエスト一覧、なければ編成案を出す
+// 編成案は data/parties.json の並び順、クエスト一覧は data/route.json の stages に並べた順で全エリアのステージを出す
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 // 値の形に合わせて表示する(項目名は書きながら決めるため、決め打ちしない)
@@ -124,7 +127,7 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => [])]).th
   const view = new URLSearchParams(location.search).get("v") === "quests" ? "quests" : "party";
   const url = (i, v) => `strategy.html?p=${i + 1}${v === "quests" ? "&v=quests" : ""}`;
   const link = i => `<a href="${url(i, view)}">${esc(titles[i])}</a>`;  // 前後の段階へは今の表示のまま移る
-  // 目指す編成：編成・前提を1行にまとめ、部隊を前列・後列の表、メモを箇条書きにする。部隊がある段階だけ表の下に★の説明を出す
+  // 編成案：編成・前提を1行にまとめ、部隊を前列・後列の表、メモを箇条書きにする。部隊がある段階だけ表の下に★の説明を出す
   const party = s => {
     if (!s) return '<p class="empty">(未記入)</p>';
     const info = [s.編成 && `編成：${s.編成}`, s.前提 && `前提：${s.前提}`].filter(Boolean).join("　");
@@ -136,8 +139,9 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => [])]).th
     document.title = titles[i];
     document.getElementById("title").textContent = titles[i];
     document.getElementById("pager").innerHTML = [i > 0 ? `← ${link(i - 1)}` : "", i < groups.length - 1 ? `${link(i + 1)} →` : ""].filter(Boolean).join("　｜　");
-    document.getElementById("tabs").innerHTML = [["party", "目指す編成"], ["quests", "クエスト一覧"]]
-      .map(([v, t]) => v === view ? `<b>${t}</b>` : `<a href="${url(i, v)}">${t}</a>`).join("　｜　");
+    const tabs = document.getElementById("tabs");
+    tabs.querySelectorAll("span").forEach(x => x.classList.toggle("on", x.dataset.v === view));
+    tabs.onclick = () => { location.href = url(i, view === "quests" ? "party" : "quests"); };
     document.getElementById("content").innerHTML = view === "quests"
       ? render(groups[i].map(id => byId[id] ? row(byId[id]) : { id, 状態: "stages.json に未登録" }), "stages")
       : party(parties[i]);
