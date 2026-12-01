@@ -126,15 +126,17 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
   };
   // フィールドクエストは、発生場所を解放したステージ(解放拠点、または解放要素の「施設：○○」)の直後に出す
   // id を「fieldquests:qc1」にして、チェックを field.html と共有する
-  // 発生場所では決まらないフィールドクエストの置き場所(id → [[直後に置くステージ, 名前に付ける区分], …])
-  // 古代の魔法陣は最初の魔法陣で受注し、最後の魔法陣でクリアする。受注の行はチェックを field.html と共有しない
-  const FQ_PLACE = { qc2: [["c27", "受注"], ["c36", "クリア"]], qc5: [["c02", ""]], qc19: [["c29", ""]], qa1: [["a07", ""]] };
+  // 発生場所では決まらないフィールドクエストの置き場所(id → [[直後に置くステージ, 名前に付ける区分, "前"なら直前に置く], …])
+  // 古代の魔法陣は受注してから魔法陣を攻略できるので、受注は最初の魔法陣の直前、クリアは最後の魔法陣の直後に置く
+  // 受注の行はチェックを field.html と共有しない
+  const FQ_PLACE = { qc2: [["c27", "受注", "前"], ["c36", "クリア"]], qc5: [["c02", ""]], qc19: [["c29", ""]], qa1: [["a07", ""]] };
   // 区分が「受注」の行は備考(加入など)だけ、「クリア」の行は報酬だけを出す。区分がなければ両方出す
   const fqRow = (f, tag = "") => ({ id: `fieldquests:${f.id}${tag === "受注" ? "-受注" : ""}`, 名前: `${f.名前}(フィールド${tag ? `・${tag}` : ""})`, エリア: AREA[f.id[1]] || "",
                         解放要素: [`発生：${f.発生場所}`, tag !== "クリア" && f.備考].filter(Boolean).join("\n"), 報酬: tag !== "受注" && f.報酬 || "" });
   const fqAfter = s => fqs.flatMap(f => FQ_PLACE[f.id]
-    ? FQ_PLACE[f.id].filter(([id]) => id === s.id).map(([, tag]) => fqRow(f, tag))
+    ? FQ_PLACE[f.id].filter(([id, , pos]) => id === s.id && pos !== "前").map(([, tag]) => fqRow(f, tag))
     : (s.解放拠点 || []).includes(f.発生場所) || (s.解放要素 || []).includes(`施設：${f.発生場所}`) ? [fqRow(f)] : []);
+  const fqBefore = s => fqs.flatMap(f => (FQ_PLACE[f.id] || []).filter(([id, , pos]) => id === s.id && pos === "前").map(([, tag]) => fqRow(f, tag)));
   // ボス戦の後ろで区切る。最後のボス(一角獣の覇王)のページはその後のステージまで含める
   const secs = route.sections || [];
   const groups = [[]];
@@ -175,7 +177,7 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
     tabs.querySelectorAll("span").forEach(x => x.classList.toggle("on", x.dataset.v === view));
     tabs.onclick = () => { location.href = url(i, view === "quests" ? "party" : "quests"); };
     document.getElementById("content").innerHTML = view === "quests"
-      ? render(groups[i].flatMap(id => byId[id] ? [row(byId[id]), ...fqAfter(byId[id])] : [{ id, 状態: "stages.json に未登録" }]), "stages")
+      ? render(groups[i].flatMap(id => byId[id] ? [...fqBefore(byId[id]), row(byId[id]), ...fqAfter(byId[id])] : [{ id, 状態: "stages.json に未登録" }]), "stages")
       : sList(i) + party(parties[i]);
   }
   document.getElementById("memo").innerHTML = route.memo && route.memo.length ? render(route.memo) : "";
