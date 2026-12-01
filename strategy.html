@@ -109,9 +109,11 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => [])]).th
   const byId = Object.fromEntries(stages.map(s => [s.id, s]));
   // 敵Lv は名前の後ろに「(Lv.N)」として付け、列としては出さない
   // 加入キャラは「加入：○○」として解放要素の先頭にまとめ、列としては出さない
+  // 解放拠点は「拠点：○○」として加入の次にまとめ、列としては出さない
   const row = s => {
     const parts = [];
     if (s.加入キャラ && s.加入キャラ.length) parts.push(`加入：${s.加入キャラ.join("、")}`);
+    if (s.解放拠点 && s.解放拠点.length) parts.push(`拠点：${s.解放拠点.join("、")}`);
     if (s.解放要素 && s.解放要素.length) parts.push(...s.解放要素);
     return { id: s.id, 名前: s.敵Lv != null ? `${s.名前}(Lv.${s.敵Lv})` : s.名前, エリア: AREA[s.id[0]] || "", 解放要素: parts.join("\n"),
              報酬: s.報酬 || "" };
