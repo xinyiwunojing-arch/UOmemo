@@ -140,8 +140,9 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
   const groups = [[]];
   route.stages.forEach(id => { groups[groups.length - 1].push(id); if (secs.slice(0, -1).includes(id)) groups.push([]); });
   const nameOf = id => byId[id] ? byId[id].名前 : id;
-  const titles = groups.map((g, i) => `${nameOf(secs[i] || g[g.length - 1])}まで`);
-  // おすすめ度がこの段階(段階名。例：司祭の行方まで)で S の装備の種類の数
+  // 段階名は route.json の sectionNames(例：コルニア編)。なければ区切りのボス戦の名前＋「まで」
+  const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
+  // おすすめ度がこの段階(段階名。例：コルニア編)で S の装備の種類の数
   const sCount = i => `この段階のS装備：${gear.flat().filter(x => (x.おすすめ度 || {})[titles[i]] === "S").length}個`;
   const q = Number(new URLSearchParams(location.search).get("p"));
   const p = q >= 1 && q <= groups.length ? q : 1;
