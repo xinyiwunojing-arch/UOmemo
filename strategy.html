@@ -105,7 +105,7 @@ const load = f => fetch(`data/${f}.json`, { cache: "no-cache" }).then(r => { if 
 const AREA = { c: "コルニア", d: "ドラケンガルド", e: "エルヘイム", b: "バストリアス", a: "アルビオン" };
 
 // parties.json が読めなくてもクエスト一覧は出せるようにする
-// 装備(S の数を数える)が読めなくても、ほかの表示は出せるようにする
+// 装備(段階ごとの S の数を数える)が読めなくても、ほかの表示は出せるようにする
 Promise.all([load("route"), load("stages"), load("parties").catch(() => []), load("fieldquests").catch(() => []),
              ...["weapons", "shields", "accessories"].map(f => load(f).catch(() => []))]).then(([route, stages, parties, fqs, ...gear]) => {
   const byId = Object.fromEntries(stages.map(s => [s.id, s]));
@@ -135,16 +135,10 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
   const secs = route.sections || [];
   const groups = [[]];
   route.stages.forEach(id => { groups[groups.length - 1].push(id); if (secs.slice(0, -1).includes(id)) groups.push([]); });
-  // おすすめ度 S の装備のうち、この段階で使えるもの(入手ステージがこの段階の最後のボス戦より前)の種類の数
-  // 最後のボス戦で手に入るもの(報酬やクリアで解放される店)は次の段階から数える。入手ステージが空か route にないものは時期不明
-  const sGear = gear.flat().filter(x => x.おすすめ度 === "S");
-  const sCount = i => {
-    const ok = new Set(groups.slice(0, i + 1).flat().filter(id => id !== secs[i]));
-    const known = sGear.filter(x => route.stages.includes(x.入手ステージ));
-    return `この段階までに入手できるS装備：${known.filter(x => ok.has(x.入手ステージ)).length}個(時期不明 ${sGear.length - known.length}個)`;
-  };
   const nameOf = id => byId[id] ? byId[id].名前 : id;
   const titles = groups.map((g, i) => `${nameOf(secs[i] || g[g.length - 1])}まで`);
+  // おすすめ度がこの段階(段階名。例：司祭の行方まで)で S の装備の種類の数
+  const sCount = i => `この段階のS装備：${gear.flat().filter(x => (x.おすすめ度 || {})[titles[i]] === "S").length}個`;
   const q = Number(new URLSearchParams(location.search).get("p"));
   const p = q >= 1 && q <= groups.length ? q : 1;
   const view = new URLSearchParams(location.search).get("v") === "quests" ? "quests" : "party";
