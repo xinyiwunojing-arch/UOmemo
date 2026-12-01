@@ -27,6 +27,9 @@ th { background:var(--head); white-space:nowrap; }
 #tabs span + span { border-left:1px solid var(--line); }
 #tabs span.on { background:var(--head); font-weight:bold; }
 .note { color:var(--sub); font-size:.9rem; }
+/* 前後の段階へのリンク。上はタイトルの上、下は表の後に区切り線を付けて置く(表示切替ボタンから離すため) */
+#pager-bottom { margin-top:2rem; padding-top:.5rem; border-top:1px solid var(--line); }
+#pager-bottom:empty { display:none; }
 /* チェック欄(各行の先頭) */
 th.chk, td.chk { width:1.5rem; text-align:center; }
 td.chk input { width:1.2rem; height:1.2rem; margin:0; }
@@ -56,13 +59,14 @@ td.chk input { width:1.2rem; height:1.2rem; margin:0; }
 </style>
 </head>
 <body>
+<script src="header.js"></script>
 <main>
-  <nav><a href="index.html">← 目次</a></nav>
+  <nav id="pager-top"></nav>
   <h1 id="title">攻略メモ</h1>
-  <nav id="pager"></nav>
   <button id="tabs"><span data-v="party">編成案</span><span data-v="quests">クエスト一覧</span></button>
   <div id="content">読み込み中…</div>
   <div id="memo"></div>
+  <nav id="pager-bottom"></nav>
 </main>
 <script>
 // 段階(sections のボス戦で区切ったページ。strategy.html?p=1〜)ごとに、編成案とクエスト一覧を切り替えて表示する
@@ -136,8 +140,9 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
   const groups = [[]];
   route.stages.forEach(id => { groups[groups.length - 1].push(id); if (secs.slice(0, -1).includes(id)) groups.push([]); });
   const nameOf = id => byId[id] ? byId[id].名前 : id;
-  const titles = groups.map((g, i) => `${nameOf(secs[i] || g[g.length - 1])}まで`);
-  // 主要な装備品：おすすめ度がこの段階(段階名。例：司祭の行方まで)で S の装備を、武器・盾・アクセサリに分けて数と名前で出す
+  // 段階名は route.json の sectionNames(例：コルニア編)。なければ区切りのボス戦の名前＋「まで」
+  const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
+  // 主要な装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、武器・盾・アクセサリに分けて数と名前で出す
   // 開いた中の名前は個別ページ(item.html)へのリンク。閉じた状態では合計数だけ見える
   const GEAR = [["weapons", "武器"], ["shields", "盾"], ["accessories", "アクセサリ"]];
   const sList = i => {
@@ -162,7 +167,10 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
     const i = p - 1;
     document.title = titles[i];
     document.getElementById("title").textContent = titles[i];
-    document.getElementById("pager").innerHTML = [i > 0 ? `← ${link(i - 1)}` : "", i < groups.length - 1 ? `${link(i + 1)} →` : ""].filter(Boolean).join("　｜　");
+    // 前後の段階へのリンクは、上(タイトルの上)と下(表の後)の両方に出す
+    const pager = [i > 0 ? `← ${link(i - 1)}` : "", i < groups.length - 1 ? `${link(i + 1)} →` : ""].filter(Boolean).join("　｜　");
+    document.getElementById("pager-top").innerHTML = pager;
+    document.getElementById("pager-bottom").innerHTML = pager;
     const tabs = document.getElementById("tabs");
     tabs.querySelectorAll("span").forEach(x => x.classList.toggle("on", x.dataset.v === view));
     tabs.onclick = () => { location.href = url(i, view === "quests" ? "party" : "quests"); };
