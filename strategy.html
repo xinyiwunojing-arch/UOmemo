@@ -142,14 +142,14 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
   const nameOf = id => byId[id] ? byId[id].名前 : id;
   // 段階名は route.json の sectionNames(例：コルニア編)。なければ区切りのボス戦の名前＋「まで」
   const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
-  // 主要な装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、武器・盾・アクセサリに分けて数と名前で出す
-  // 開いた中の名前は個別ページ(item.html)へのリンク。閉じた状態では合計数だけ見える
+  // 主要な装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、武器・盾・アクセサリに分けて名前で出す
+  // 名前は個別ページ(item.html)へのリンク。最初から開いておき、閉じると合計数だけ見える
   const GEAR = [["weapons", "武器"], ["shields", "盾"], ["accessories", "アクセサリ"]];
   const sList = i => {
     const lists = gear.map(g => g.filter(x => (x.おすすめ度 || {})[titles[i]] === "S"));
-    const lines = lists.map((l, j) => l.length ? `<li>${GEAR[j][1]}(${l.length})：${l.map(x =>
+    const lines = lists.map((l, j) => l.length ? `<li>${GEAR[j][1]}：${l.map(x =>
       `<a href="item.html?k=${GEAR[j][0]}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>`).join("、")}</li>` : "").join("");
-    return `<details><summary>この段階の主要な装備品：${lists.flat().length}個</summary><ul>${lines}</ul></details>`;
+    return `<details open><summary>この段階の主要な装備品：${lists.flat().length}個</summary><ul>${lines}</ul></details>`;
   };
   const q = Number(new URLSearchParams(location.search).get("p"));
   const p = q >= 1 && q <= groups.length ? q : 1;
