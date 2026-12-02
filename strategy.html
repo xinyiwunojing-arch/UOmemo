@@ -218,7 +218,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
       total++; plus = plus || c.unknown;
       return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${c.n}個${c.unknown ? "＋α" : ""}</li>`;
     }).join("")}</ul>`;
-    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは天のかけらなど、時期をデータから決められない入手先もあるもの</p>' : "";
+    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは天のかけらの交換でも手に入るもの</p>' : "";
     return `<details open><summary>この段階のおすすめ装備品：${total}種類</summary>${body}${note}</details>`;
   };
   const q = Number(new URLSearchParams(location.search).get("p"));
