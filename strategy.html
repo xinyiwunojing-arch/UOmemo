@@ -147,6 +147,8 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   // 段階名は route.json の sectionNames(例：コルニア編)。なければ区切りのボス戦の名前＋「まで」
   const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
   // 入手数：route.json の並びで、その段階の最後のクエストまでに手に入る数を入手方法の文から数える
+  //   段階の区切りのボス戦で手に入るもの(報酬・解放される店・加入キャラの初期装備)は、使えるのが次の段階からなので次の段階から数える
+  //     最終章のボス戦(一角獣の覇王)で手に入るものは、使う場面がないので数えない
   //   クエスト報酬・宝の地図 → そのクエストまでなら1 / 初期装備 → そのキャラが加入するクエストまでなら1
   //     クエストで加入しないキャラは JOIN_STAGE の段階から1(アーマリアは闘技場制覇で加入するのでドラケンガルド編から)
   //   「…に変わる)」「…が付く)」とある入手先は、持っているものの性能が上がるだけなので数えない(一角獣の指輪・乙女の指輪)
@@ -173,7 +175,8 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const AREA_STAGE = { コルニア: 0, ドラケンガルド: 1, エルヘイム: 2, バストリアス: 3, アルビオン: 4 };
   const count = (x, end, i) => {
     let n = 0, unknown = false;
-    const add = (at, k = 1) => { if (at == null) unknown = true; else if (at <= end) n += k; };
+    const boss = secs[i] in pos ? pos[secs[i]] : -1;
+    const add = (at, k = 1) => { if (at == null) unknown = true; else if (at <= end && at !== boss) n += k; };
     (x.入手方法 || "").split("／").forEach(s => {
       let m;
       if ((m = s.match(/^購入\(([^)]*)\)：(.*)$/))) {
