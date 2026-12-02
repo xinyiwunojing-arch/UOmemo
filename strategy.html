@@ -201,7 +201,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
     });
     return { n, unknown };
   };
-  // 主要な装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、種別(剣・槍など)ごとにまとめて並べ、入手数と一緒に出す
+  // おすすめ装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、種別(剣・槍など)ごとにまとめて並べ、入手数と一緒に出す
   // 種別は武器・盾・アクセサリの順に、データに出てくる順で並べる。名前は個別ページ(item.html)へのリンク
   // 最初から開いておき、閉じると種類の数だけ見える
   const GEAR = ["weapons", "shields", "accessories"];
@@ -219,7 +219,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
       return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${c.n}個${c.unknown ? "＋α" : ""}</li>`;
     }).join("")}</ul>`;
     const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは天のかけらなど、時期をデータから決められない入手先もあるもの</p>' : "";
-    return `<details open><summary>この段階の主要な装備品：${total}種類</summary>${body}${note}</details>`;
+    return `<details open><summary>この段階のおすすめ装備品：${total}種類</summary>${body}${note}</details>`;
   };
   const q = Number(new URLSearchParams(location.search).get("p"));
   const p = q >= 1 && q <= groups.length ? q : 1;
