@@ -120,7 +120,12 @@ const kind = KINDS[k];
 if (!kind) {
   document.getElementById("title").textContent = "読み込みエラー";
   document.getElementById("list").innerHTML = `<p class="err">${esc(k)} は未対応です</p>`;
-} else load(k).then(list => {
+} else Promise.all([load(k === "fieldquests" ? "quests" : k), load("quests").catch(() => [])]).then(([list, quests]) => {
+  // フィールドクエストは quests.json のうち id が q で始まるもの(種類や id は表に出さない)
+  if (k === "fieldquests") list = list.filter(x => x.id[0] === "q").map(({ 種類, ...r }) => r);
+  // 墓所・石板・宝の地図のクエストの報酬は quests.json に持たせている(墓所・石板は国ごとに1件で id は gc・tc など、地図は mc1 など地図と同じ id)
+  const reward = Object.fromEntries(quests.map(q => [q.id, q.報酬]));
+  if (k === "maps") list = list.map(({ 報酬, ...m }) => ({ ...m, 報酬: reward[m.id] ?? 報酬 }));
   document.title = `${kind.title} | 攻略メモ`;
   document.getElementById("title").textContent = kind.title;
   document.getElementById("notes").innerHTML = kind.notes.map(n => `<p>${esc(n)}</p>`).join("");
@@ -137,8 +142,8 @@ if (!kind) {
     if (kind.shop) return `<h2>${esc(name)}</h2>` + rows.map(b => `<p>場所：${esc(b.場所 || "")}</p>`
       + render(b.商品 || []).replace("<table>", '<table class="plain">')).join("");
     if (!kind.total) return `<h2>${esc(name)}</h2>` + render(rows, k);
-    const all = rows.flatMap(r => r.報酬 || []);
-    return `<h2>${esc(name)}</h2>` + (all.length ? `<p>クリア報酬：${esc(all.join("、"))}</p>` : "")
+    const all = reward[`${k[0]}${a}`] || rows.flatMap(r => r.報酬 || []).join("、");
+    return `<h2>${esc(name)}</h2>` + (all ? `<p>クリア報酬：${esc(all)}</p>` : "")
       + render(rows.map(({ 報酬, ...r }) => r), k);
   }).join("");
 }).catch(e => {
