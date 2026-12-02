@@ -149,10 +149,14 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
   // 入手数：route.json の並びで、その段階の最後のクエストまでに手に入る数を入手方法の文から数える
   //   クエスト報酬・宝の地図 → そのクエストまでなら1 / 初期装備 → そのキャラが加入するクエストまでなら1
+  //     クエストで加入しないキャラは JOIN_STAGE の段階から1(アーマリアは闘技場制覇で加入するのでドラケンガルド編から)
+  //   「…に変わる)」「…が付く)」とある入手先は、持っているものの性能が上がるだけなので数えない(一角獣の指輪・乙女の指輪)
   //   店 → その拠点を解放するクエストまでなら在庫の数(書いていなければ1。拠点が解放されたときから買え、在庫は補充されないとして数える)
-  //   闇商人 → そのエリアの編より後の段階なら在庫の数(そのエリアの編では時期が決まらないので数えず「＋α」)
+  //   闇商人 → そのエリアの編から在庫の数(闇商人は「司祭の行方」クリア後なので、コルニアの闇商人だけはドラケンガルド編から)
   //   闘技場(ランクバトル・コロシアムコイン) → ドラケンガルド編から1
-  //   フィールド・天のかけらなど、時期がデータから決まらない入手先は数えず、あれば「＋α」を付ける
+  //   フィールド(○○周辺) → その拠点を解放するクエストまでなら1。「△△加入後」とあれば、そのキャラの加入も待つ
+  //     拠点の解放と関係なく行ける場所(FREE)は、キャラの加入だけを待つ
+  //   天のかけらなど、時期がデータから決まらない入手先(拠点やキャラが見つからないフィールドを含む)は数えず、あれば「＋α」を付ける
   const pos = Object.fromEntries(route.quests.map((id, n) => [id, n]));
   const first = (m, k, n) => { if (!(k in m) || n < m[k]) m[k] = n; };
   const questPos = {}, joinPos = {}, basePos = {};
@@ -165,6 +169,8 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
     (s.解放拠点 || []).forEach(b => first(basePos, b, n));
   });
   const mapPos = Object.fromEntries(maps.map(m => [m.名前, pos[m.id]]));
+  const FREE = ["エスポア教会"];
+  const JOIN_STAGE = { アーマリア: 1 };
   const AREA_STAGE = { コルニア: 0, ドラケンガルド: 1, エルヘイム: 2, バストリアス: 3, アルビオン: 4 };
   const count = (x, end, i) => {
     let n = 0, unknown = false;
@@ -181,13 +187,17 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
           ts.split("、").forEach(b => {
             const k = per[b] || per[a] || all;
             if (b !== "闇商人") add(basePos[b], k);
-            else if (i > AREA_STAGE[a]) n += k;
-            else if (i === AREA_STAGE[a]) unknown = true;
+            else if (i >= Math.max(AREA_STAGE[a], 1)) n += k;
           });
-      } else if ((m = s.match(/^クエスト「([^」]*)」/))) add(questPos[m[1]]);
+      } else if (/(に変わる|が付く)\)$/.test(s)) {}
+      else if ((m = s.match(/^クエスト「([^」]*)」/))) add(questPos[m[1]]);
       else if ((m = s.match(/^宝の地図「([^」]*)」/))) add(mapPos[m[1]]);
-      else if ((m = s.match(/^(.+)の初期装備$/))) m[1].split("、").forEach(c => add(joinPos[c]));
+      else if ((m = s.match(/^(.+?)の初期装備/))) m[1].split("、").forEach(c => { if (!(c in JOIN_STAGE)) add(joinPos[c]); else if (i >= JOIN_STAGE[c]) n++; });
       else if (s.startsWith("闘技場")) { if (i >= 1) n++; }
+      else if ((m = s.match(/^フィールド\(([^)]*?)周辺\)/))) {
+        const at = [FREE.includes(m[1]) ? 0 : basePos[m[1]], ...[...s.matchAll(/([^：、]+?)加入後/g)].map(c => joinPos[c[1]])];
+        add(at.includes(undefined) ? null : Math.max(...at));
+      }
       else if (s) unknown = true;
     });
     return { n, unknown };
@@ -209,7 +219,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
       total++; plus = plus || c.unknown;
       return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${c.n}個${c.unknown ? "＋α" : ""}</li>`;
     }).join("")}</ul>`).join("");
-    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αはこの段階のエリアの闇商人・フィールド・天のかけらなど、時期をデータから決められない入手先もあるもの</p>' : "";
+    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは天のかけらなど、時期をデータから決められない入手先もあるもの</p>' : "";
     return `<details open><summary>この段階の主要な装備品：${total}種類</summary>${body}${note}</details>`;
   };
   const q = Number(new URLSearchParams(location.search).get("p"));
