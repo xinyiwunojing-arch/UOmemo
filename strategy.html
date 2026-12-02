@@ -110,59 +110,39 @@ const AREA = { c: "コルニア", d: "ドラケンガルド", e: "エルヘイ�
 
 // parties.json が読めなくてもクエスト一覧は出せるようにする
 // 装備(段階ごとの S の数を数える)が読めなくても、ほかの表示は出せるようにする
-// 墓所・石板・宝の地図が読めなくても、ほかの表示は出せるようにする
-Promise.all([load("route"), load("stages"), load("parties").catch(() => []), load("fieldquests").catch(() => []),
-             ...["graves", "tablets", "maps"].map(f => load(f).catch(() => [])),
-             ...["weapons", "shields", "accessories"].map(f => load(f).catch(() => []))]).then(([route, stages, parties, fqs, graves, tablets, maps, ...gear]) => {
-  const byId = Object.fromEntries(stages.map(s => [s.id, s]));
+// 宝の地図(宝の場所を出す)が読めなくても、ほかの表示は出せるようにする
+Promise.all([load("route"), load("quests"), load("parties").catch(() => []), load("maps").catch(() => []),
+             ...["weapons", "shields", "accessories"].map(f => load(f).catch(() => []))]).then(([route, quests, parties, maps, ...gear]) => {
+  const byId = Object.fromEntries(quests.map(s => [s.id, s]));
+  const mapById = Object.fromEntries(maps.map(m => [m.id, m]));
+  // クエストの id の頭文字：ステージは国(c,d,e,b,a)、フィールドクエストは q、墓所は g、石板は t、宝の地図は m(2文字目が国)
+  // チェックの保存名は、ほかのページと共有するため頭文字ごとに分ける(stages:c01、fieldquests:qc1、maps:mc1、graves:gc、tablets:tc)
+  const CHK = { q: "fieldquests", g: "graves", t: "tablets", m: "maps" };
+  const area = id => AREA[id[0]] || AREA[id[1]] || "";
   // 敵Lv は名前の後ろに「(Lv.N)」として付け、列としては出さない
-  // 加入キャラは「加入：○○」として解放要素の先頭にまとめ、列としては出さない
-  // 解放拠点は「拠点：○○」として加入の次にまとめ、列としては出さない
+  // 解放要素の列には、加入キャラ(「加入：○○」)、解放拠点(「拠点：○○」)、解放要素を順にまとめる
+  // 発生場所があるクエストは「発生：○○」と備考を出す。宝の地図は「入手：(地図を手に入れる場所)」と宝の場所(maps.json)を出す
   const row = s => {
     const parts = [];
+    if (s.種類 === "トレジャー") parts.push(`入手：${s.発生場所}`, mapById[s.id] && `宝の場所：${mapById[s.id].宝の場所}`);
+    else if (s.発生場所) parts.push(`発生：${s.発生場所}`, s.備考);
     if (s.加入キャラ && s.加入キャラ.length) parts.push(`加入：${s.加入キャラ.join("、")}`);
     if (s.解放拠点 && s.解放拠点.length) parts.push(`拠点：${s.解放拠点.join("、")}`);
     if (s.解放要素 && s.解放要素.length) parts.push(...s.解放要素);
-    return { id: s.id, 名前: s.敵Lv != null ? `${s.名前}(Lv.${s.敵Lv})` : s.名前, エリア: AREA[s.id[0]] || "", 解放要素: parts.join("\n"),
-             報酬: s.報酬 || "" };
-  };
-  // フィールドクエストは、発生場所を解放したステージ(解放拠点、または解放要素の「施設：○○」)の直後に出す
-  // id を「fieldquests:qc1」にして、チェックを field.html と共有する
-  // 発生場所では決まらないフィールドクエストの置き場所(id → [[直後に置くステージ, 名前に付ける区分, "前"なら直前に置く], …])
-  // 古代の魔法陣は受注してから魔法陣を攻略できるので、受注は最初の魔法陣の直前、クリアは最後の魔法陣の直後に置く
-  // 受注の行はチェックを field.html と共有しない
-  const FQ_PLACE = { qc2: [["c27", "受注", "前"], ["c36", "クリア"]], qc5: [["c02", ""]], qc19: [["c29", ""]], qa1: [["a07", ""]] };
-  // 区分が「受注」の行は備考(加入など)だけ、「クリア」の行は報酬だけを出す。区分がなければ両方出す
-  const fqRow = (f, tag = "") => ({ id: `fieldquests:${f.id}${tag === "受注" ? "-受注" : ""}`, 名前: `${f.名前}${tag ? `(${tag})` : ""}`, エリア: AREA[f.id[1]] || "",
-                        解放要素: [`発生：${f.発生場所}`, tag !== "クリア" && f.備考].filter(Boolean).join("\n"), 報酬: tag !== "受注" && f.報酬 || "" });
-  const fqAfter = s => fqs.flatMap(f => FQ_PLACE[f.id]
-    ? FQ_PLACE[f.id].filter(([id, , pos]) => id === s.id && pos !== "前").map(([, tag]) => fqRow(f, tag))
-    : (s.解放拠点 || []).includes(f.発生場所) || (s.解放要素 || []).includes(`施設：${f.発生場所}`) ? [fqRow(f)] : []);
-  const fqBefore = s => fqs.flatMap(f => (FQ_PLACE[f.id] || []).filter(([id, , pos]) => id === s.id && pos === "前").map(([, tag]) => fqRow(f, tag)));
-  // 墓所・石板・宝の地図のクエストは、その国の段階(コルニア編〜アルビオン編)の一覧の末尾にまとめて出す
-  // 地図6(アルビオン採掘場で手に入る)は国に関係なくアルビオン編の末尾に出す
-  // 石板のクエストは手記(tablets.json の各国の最初の行)を手に入れると発生する
-  // 墓所・石板は国ごとに1行(id は「graves:c」など。各墓所・石板のチェック「graves:gc1」とは別)、地図は1枚ずつ1行(チェックを field.html と共有)
-  const COUNTRY = ["c", "d", "e", "b", "a"];
-  const extraRows = i => {
-    const a = COUNTRY[i];
-    if (!a) return [];
-    const ofArea = list => list.filter(x => x.id[1] === a);
-    const reward = list => list.flatMap(x => x.報酬 || []).join("、");
-    const g = ofArea(graves), t = ofArea(tablets);
-    const mapRow = m => ({ id: `maps:${m.id}`, 名前: m.名前, エリア: AREA[m.id[1]] || "",
-                           解放要素: [`入手：${m.入手場所}`, `宝の場所：${m.宝の場所}`].join("\n"), 報酬: (m.報酬 || []).join("、") });
-    return [
-      ...(g.length ? [{ id: `graves:${a}`, 名前: `${AREA[a]}墓所`, エリア: AREA[a], 解放要素: `発生：いずれかの${AREA[a]}の墓所(${g.length}か所)\n※シャロンの加入が必要`, 報酬: reward(g) }] : []),
-      ...(t.length ? [{ id: `tablets:${a}`, 名前: `${AREA[a]}地方の石板`, エリア: AREA[a], 解放要素: `発生：${t[0].名前}の入手(${t[0].場所})\n※ヤーナの加入が必要`, 報酬: reward(t) }] : []),
-      ...ofArea(maps).filter(m => !m.名前.endsWith("6")).map(mapRow),
-      ...(a === "a" ? maps.filter(m => m.名前.endsWith("6")).map(mapRow) : []),
-    ];
+    return { id: CHK[s.id[0]] ? `${CHK[s.id[0]]}:${s.id}` : s.id, 名前: s.敵Lv != null ? `${s.名前}(Lv.${s.敵Lv})` : s.名前, エリア: area(s.id),
+             解放要素: parts.filter(Boolean).join("\n"), 報酬: s.報酬 || "" };
   };
   // ボス戦の後ろで区切る。最後のボス(一角獣の覇王)のページはその後のステージまで含める
+  // ボス戦の後に続くステージ以外のクエスト(フィールドクエスト・墓所・石板・宝の地図)はボス戦と同じページに入れ、次のステージから新しいページにする
   const secs = route.sections || [];
+  const isStage = id => /^[cdeba]\d/.test(id);
   const groups = [[]];
-  route.stages.forEach(id => { groups[groups.length - 1].push(id); if (secs.slice(0, -1).includes(id)) groups.push([]); });
+  let cut = false;
+  route.stages.forEach(id => {
+    if (cut && isStage(id)) { groups.push([]); cut = false; }
+    groups[groups.length - 1].push(id);
+    if (secs.slice(0, -1).includes(id)) cut = true;
+  });
   const nameOf = id => byId[id] ? byId[id].名前 : id;
   // 段階名は route.json の sectionNames(例：コルニア編)。なければ区切りのボス戦の名前＋「まで」
   const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
@@ -199,7 +179,7 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
     tabs.querySelectorAll("span").forEach(x => x.classList.toggle("on", x.dataset.v === view));
     tabs.onclick = () => { location.href = url(i, view === "quests" ? "party" : "quests"); };
     document.getElementById("content").innerHTML = view === "quests"
-      ? render(groups[i].flatMap(id => byId[id] ? [...fqBefore(byId[id]), row(byId[id]), ...fqAfter(byId[id])] : [{ id, 状態: "stages.json に未登録" }]).concat(extraRows(i)), "stages")
+      ? render(groups[i].map(id => byId[id] ? row(byId[id]) : { id, 状態: "quests.json に未登録" }), "stages")
       : sList(i) + party(parties[i]);
   }
   document.getElementById("memo").innerHTML = route.memo && route.memo.length ? render(route.memo) : "";
