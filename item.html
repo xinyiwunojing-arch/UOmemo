@@ -84,7 +84,7 @@ const equipHtml = (x, sk, classes, lv) => {
         : `<p>${esc(Array.isArray(v) ? v.join("、") : v)}</p>`)).join("");
 };
 // 入手方法を「／」で分けて、種類ごとに小見出しを付け、その下に1列の表で並べる(同じ種類のものは1つの小見出しにまとめる)
-//   購入(12000G)：コルニア(港町ウーヴリール、闇商人)→ 購入｜値段(12000G)は表の上に書き、表は エリア｜町 の2列(エリアは同じものを縦にまとめる)
+//   購入(12000G)：コルニア(港町ウーヴリール、闇商人)→ 小見出しを「購入(12000G)」と値段まで1行にし、表は エリア｜町 の2列(エリアは同じものを縦にまとめる)
 //   クエスト「名前」：備考 → クエスト｜名前(Lv.)｜備考(Lv は data/quests.json の敵Lv。無いときは名前だけ)　／　闘技場の…・闘技場で… → 闘技場｜…　／　天のかけら交換所で… → 天のかけら交換所｜…
 //   宝の地図「…」の報酬 → 宝の地図｜「…」の報酬　／　フィールド(…周辺)：… → フィールド｜…周辺：…　／　Aの初期装備 → 初期装備｜A(キャラを1行ずつ。後ろの(…)の注記はキャラ名の後ろに付ける)
 //   それ以外 → その他｜そのまま
@@ -105,7 +105,7 @@ const howTable = (v, lv) => {
     const [kind, rows, price = ""] = r, g = groups.find(g => g.kind === kind && g.price === price);
     g ? g.rows.push(...rows) : groups.push({ kind, rows: [...rows], price });
   });
-  return groups.map(g => `<h3>${esc(g.kind)}</h3>` + (g.price ? `<p>${esc(g.price)}</p>` : "")
+  return groups.map(g => `<h3>${esc(g.kind)}${g.price ? `(${esc(g.price)})` : ""}</h3>`
     + `<table class="how"><tbody>${g.rows.map((r, i, rs) => {
       if (r.q) return `<tr><td>${esc(r.q)}${lv[r.q] ? `(Lv.${lv[r.q]})` : ""}</td><td>${esc(r.note)}</td></tr>`;  // クエスト：名前(Lv.)｜備考
       if (!Array.isArray(r)) return `<tr><td>${esc(r)}</td></tr>`;
