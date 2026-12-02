@@ -261,7 +261,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
     tabs.onclick = () => { location.href = url(i, view === "quests" ? "party" : "quests"); };
     document.getElementById("content").innerHTML = view === "quests"
       ? render(groups[i].map(id => byId[id] ? row(byId[id]) : { id, 状態: "quests.json に未登録" }), "stages")
-      : sList(i) + party(parties[i]);
+      : party(parties[i]) + sList(i);
   }
   document.getElementById("memo").innerHTML = route.memo && route.memo.length ? render(route.memo) : "";
 }).catch(e => {
