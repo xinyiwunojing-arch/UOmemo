@@ -16,7 +16,6 @@ a { color:var(--link); }
 h1 { font-size:1.5rem; margin:.5rem 0 1rem; }
 h2 { font-size:1.15rem; border-bottom:2px solid var(--line); padding-bottom:.2rem; margin-top:2rem; }
 summary { font-size:1rem; font-weight:bold; margin:1.2rem 0 .5rem; cursor:pointer; }
-h3 { font-size:1rem; margin:.8rem 0 .2rem; }
 .wrap { overflow-x:auto; }
 table { border-collapse:collapse; width:100%; font-size:.95rem; }
 th, td { border:1px solid var(--line); padding:.35rem .5rem; text-align:left; vertical-align:top; white-space:pre-line; }
@@ -202,7 +201,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
     });
     return { n, unknown };
   };
-  // 主要な装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、種別(剣・槍など)ごとに見出しを付けて、入手数と一緒に出す
+  // 主要な装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、種別(剣・槍など)ごとにまとめて並べ、入手数と一緒に出す
   // 種別は武器・盾・アクセサリの順に、データに出てくる順で並べる。名前は個別ページ(item.html)へのリンク
   // 最初から開いておき、閉じると種類の数だけ見える
   const GEAR = ["weapons", "shields", "accessories"];
@@ -214,11 +213,11 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
       types.get(x.種別).push([GEAR[j], x]);
     }));
     let total = 0, plus = false;
-    const body = [...types].map(([t, l]) => `<h3>${esc(t)}</h3><ul>${l.map(([k, x]) => {
+    const body = `<ul>${[...types.values()].flat().map(([k, x]) => {
       const c = count(x, end, i);
       total++; plus = plus || c.unknown;
       return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${c.n}個${c.unknown ? "＋α" : ""}</li>`;
-    }).join("")}</ul>`).join("");
+    }).join("")}</ul>`;
     const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは天のかけらなど、時期をデータから決められない入手先もあるもの</p>' : "";
     return `<details open><summary>この段階の主要な装備品：${total}種類</summary>${body}${note}</details>`;
   };
