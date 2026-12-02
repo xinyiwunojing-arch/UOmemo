@@ -88,7 +88,7 @@ function render(v, chk) {
     return `<td class="chk"><input type="checkbox" data-check="${esc(key)}"${checks[key] ? " checked" : ""} aria-label="チェック"></td>`; };
   return `<div class="wrap"><table><thead><tr>${chk ? '<th class="chk">✓</th>' : ""}${keys.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead>
     <tbody>${v.map(r => `<tr>${chk ? box(r) : ""}${keys.map(k => { const c = cell(r[k]);
-      const cls = c === "" ? "blank" : (k === "名前" || k === "クラス") ? "name" : "";  // 名前・クラスはスマホでカードの見出しになる
+      const cls = c === "" ? "blank" : (k === "名前" || k === "クラス" || k === "キャラ") ? "name" : "";  // 名前・クラス・キャラはスマホでカードの見出しになる
       return `<td data-label="${esc(k)}"${cls ? ` class="${cls}"` : ""}>${c}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
@@ -229,12 +229,16 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const view = new URLSearchParams(location.search).get("v") === "quests" ? "quests" : "party";
   const url = (i, v) => `strategy.html?p=${i + 1}${v === "quests" ? "&v=quests" : ""}`;
   const link = i => `<a href="${url(i, view)}">${esc(titles[i])}</a>`;  // 前後の段階へは今の表示のまま移る
-  // 編成案：編成・前提を1行にまとめ、部隊を前列・後列の表、メモを箇条書きにする。部隊がある段階だけ表の下に★の説明を出す
+  // 編成案：編成・前提を1行にまとめ、部隊ごとに「部隊N」の見出し、前列・後列の表、その部隊の装備の表(1人1行)を順に出す
+  //   メモは箇条書きにする。部隊がある段階だけ最後に★の説明を出す
   const party = s => {
     if (!s) return '<p class="empty">(未記入)</p>';
     const info = [s.編成 && `編成：${s.編成}`, s.前提 && `前提：${s.前提}`].filter(Boolean).join("　");
     const note = s.部隊 && s.部隊.length ? '<p class="note">★はリーダー</p>' : "";
-    return (info ? `<p>${esc(info)}</p>` : "") + render(s.部隊) + note + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
+    const units = s.部隊 && s.部隊.length
+      ? s.部隊.map(({ 装備, ...u }, n) => `<h2>部隊${n + 1}</h2>${render(u)}${装備 && 装備.length ? render(装備) : ""}`).join("")
+      : render(s.部隊);
+    return (info ? `<p>${esc(info)}</p>` : "") + units + note + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
   };
   {
     const i = p - 1;
