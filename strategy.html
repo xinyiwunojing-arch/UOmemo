@@ -16,6 +16,7 @@ a { color:var(--link); }
 h1 { font-size:1.5rem; margin:.5rem 0 1rem; }
 h2 { font-size:1.15rem; border-bottom:2px solid var(--line); padding-bottom:.2rem; margin-top:2rem; }
 summary { font-size:1rem; font-weight:bold; margin:1.2rem 0 .5rem; cursor:pointer; }
+h3 { font-size:1rem; margin:.8rem 0 .2rem; }
 .wrap { overflow-x:auto; }
 table { border-collapse:collapse; width:100%; font-size:.95rem; }
 th, td { border:1px solid var(--line); padding:.35rem .5rem; text-align:left; vertical-align:top; white-space:pre-line; }
@@ -146,14 +147,70 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const nameOf = id => byId[id] ? byId[id].名前 : id;
   // 段階名は route.json の sectionNames(例：コルニア編)。なければ区切りのボス戦の名前＋「まで」
   const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
-  // 主要な装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、武器・盾・アクセサリに分けて名前で出す
-  // 名前は個別ページ(item.html)へのリンク。最初から開いておき、閉じると合計数だけ見える
-  const GEAR = [["weapons", "武器"], ["shields", "盾"], ["accessories", "アクセサリ"]];
+  // 入手数：route.json の並びで、その段階の最後のクエストまでに手に入る数を入手方法の文から数える
+  //   クエスト報酬・宝の地図 → そのクエストまでなら1 / 初期装備 → そのキャラが加入するクエストまでなら1
+  //   店 → その拠点を解放するクエストまでなら在庫の数(書いていなければ1。拠点が解放されたときから買え、在庫は補充されないとして数える)
+  //   闇商人 → そのエリアの編より後の段階なら在庫の数(そのエリアの編では時期が決まらないので数えず「＋α」)
+  //   闘技場(ランクバトル・コロシアムコイン) → ドラケンガルド編から1
+  //   フィールド・天のかけらなど、時期がデータから決まらない入手先は数えず、あれば「＋α」を付ける
+  const pos = Object.fromEntries(route.quests.map((id, n) => [id, n]));
+  const first = (m, k, n) => { if (!(k in m) || n < m[k]) m[k] = n; };
+  const questPos = {}, joinPos = {}, basePos = {};
+  quests.forEach(s => {
+    const n = pos[s.id];
+    if (n == null) return;
+    first(questPos, s.名前, n);
+    (s.加入キャラ || []).forEach(c => first(joinPos, c, n));
+    ((s.備考 || "").match(/加入：([^(]+)/) || [])[1]?.split("、").forEach(c => first(joinPos, c, n));
+    (s.解放拠点 || []).forEach(b => first(basePos, b, n));
+  });
+  const mapPos = Object.fromEntries(maps.map(m => [m.名前, pos[m.id]]));
+  const AREA_STAGE = { コルニア: 0, ドラケンガルド: 1, エルヘイム: 2, バストリアス: 3, アルビオン: 4 };
+  const count = (x, end, i) => {
+    let n = 0, unknown = false;
+    const add = (at, k = 1) => { if (at == null) unknown = true; else if (at <= end) n += k; };
+    (x.入手方法 || "").split("／").forEach(s => {
+      let m;
+      if ((m = s.match(/^購入\(([^)]*)\)：(.*)$/))) {
+        // 在庫の書き方：「在庫2」(全店) / 「在庫：城塞都市ラージョンは2」「在庫：ドラケンガルド・エルヘイムは2、…」(拠点名かエリア名ごと)
+        const st = m[1].split("在庫")[1] || "";
+        const all = /^\d/.test(st) ? Number(st.match(/^\d+/)[0]) : 1;
+        const per = {};
+        if (st.startsWith("：")) st.slice(1).split("、").forEach(e => { const [k, v] = e.split("は"); k.split("・").forEach(z => per[z] = Number(v)); });
+        for (const [, a, ts] of m[2].matchAll(/([^、(]+)\(([^)]*)\)/g))
+          ts.split("、").forEach(b => {
+            const k = per[b] || per[a] || all;
+            if (b !== "闇商人") add(basePos[b], k);
+            else if (i > AREA_STAGE[a]) n += k;
+            else if (i === AREA_STAGE[a]) unknown = true;
+          });
+      } else if ((m = s.match(/^クエスト「([^」]*)」/))) add(questPos[m[1]]);
+      else if ((m = s.match(/^宝の地図「([^」]*)」/))) add(mapPos[m[1]]);
+      else if ((m = s.match(/^(.+)の初期装備$/))) m[1].split("、").forEach(c => add(joinPos[c]));
+      else if (s.startsWith("闘技場")) { if (i >= 1) n++; }
+      else if (s) unknown = true;
+    });
+    return { n, unknown };
+  };
+  // 主要な装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、種別(剣・槍など)ごとに見出しを付けて、入手数と一緒に出す
+  // 種別は武器・盾・アクセサリの順に、データに出てくる順で並べる。名前は個別ページ(item.html)へのリンク
+  // 最初から開いておき、閉じると種類の数だけ見える
+  const GEAR = ["weapons", "shields", "accessories"];
   const sList = i => {
-    const lists = gear.map(g => g.filter(x => (x.おすすめ度 || {})[titles[i]] === "S"));
-    const lines = lists.map((l, j) => l.length ? `<li>${GEAR[j][1]}：${l.map(x =>
-      `<a href="item.html?k=${GEAR[j][0]}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>`).join("、")}</li>` : "").join("");
-    return `<details open><summary>この段階の主要な装備品：${lists.flat().length}個</summary><ul>${lines}</ul></details>`;
+    const end = pos[groups[i][groups[i].length - 1]];
+    const types = new Map();
+    gear.forEach((g, j) => g.filter(x => (x.おすすめ度 || {})[titles[i]] === "S").forEach(x => {
+      if (!types.has(x.種別)) types.set(x.種別, []);
+      types.get(x.種別).push([GEAR[j], x]);
+    }));
+    let total = 0, plus = false;
+    const body = [...types].map(([t, l]) => `<h3>${esc(t)}</h3><ul>${l.map(([k, x]) => {
+      const c = count(x, end, i);
+      total++; plus = plus || c.unknown;
+      return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${c.n}個${c.unknown ? "＋α" : ""}</li>`;
+    }).join("")}</ul>`).join("");
+    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αはこの段階のエリアの闇商人・フィールド・天のかけらなど、時期をデータから決められない入手先もあるもの</p>' : "";
+    return `<details open><summary>この段階の主要な装備品：${total}種類</summary>${body}${note}</details>`;
   };
   const q = Number(new URLSearchParams(location.search).get("p"));
   const p = q >= 1 && q <= groups.length ? q : 1;
