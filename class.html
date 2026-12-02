@@ -117,14 +117,14 @@ const strategyTitles = (route, quests) => {
 };
 
 // クラスの「解放」(例：「決起の矢先(Lv.2)」)のステージが、攻略メモの何段階目(0始まり)から使えるか
-// quests.json で同じ名前のクエストを探し、route.json の stages の並びで位置を出す。解放がボス戦ならその次の段階から
+// quests.json で同じ名前のクエストを探し、route.json の quests の並びで位置を出す。解放がボス戦ならその次の段階から
 // ステージが見つからなければ 0(全段階を出す)
 const firstSection = (unlock, route, quests) => {
   const name = String(unlock || "").split("(")[0];
   const ids = quests.filter(s => s.名前 === name).map(s => s.id);
-  const pos = route.stages.findIndex(id => ids.includes(id));
+  const pos = route.quests.findIndex(id => ids.includes(id));
   if (pos < 0) return 0;
-  const secs = (route.sections || []).map(id => route.stages.indexOf(id));
+  const secs = (route.sections || []).map(id => route.quests.indexOf(id));
   const i = secs.findIndex(e => pos <= e);
   return i < 0 ? secs.length : secs[i] === pos ? i + 1 : i;
 };
