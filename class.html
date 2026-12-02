@@ -111,17 +111,17 @@ const kv = rows => `<div class="wrap"><table class="kv"><tbody>${rows.map(([k, v
   `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div>`;
 
 // 攻略メモのページ名(strategy.html と同じ作り方：route.json の sectionNames。なければ sections のボス戦の名前＋「まで」)
-const strategyTitles = (route, stages) => {
-  const byId = Object.fromEntries(stages.map(s => [s.id, s]));
+const strategyTitles = (route, quests) => {
+  const byId = Object.fromEntries(quests.map(s => [s.id, s]));
   return (route.sections || []).map((id, i) => (route.sectionNames || [])[i] || `${byId[id] ? byId[id].名前 : id}まで`);
 };
 
 // クラスの「解放」(例：「決起の矢先(Lv.2)」)のステージが、攻略メモの何段階目(0始まり)から使えるか
-// stages.json で同じ名前のステージを探し、route.json の stages の並びで位置を出す。解放がボス戦ならその次の段階から
+// quests.json で同じ名前のクエストを探し、route.json の stages の並びで位置を出す。解放がボス戦ならその次の段階から
 // ステージが見つからなければ 0(全段階を出す)
-const firstSection = (unlock, route, stages) => {
+const firstSection = (unlock, route, quests) => {
   const name = String(unlock || "").split("(")[0];
-  const ids = stages.filter(s => s.名前 === name).map(s => s.id);
+  const ids = quests.filter(s => s.名前 === name).map(s => s.id);
   const pos = route.stages.findIndex(id => ids.includes(id));
   if (pos < 0) return 0;
   const secs = (route.sections || []).map(id => route.stages.indexOf(id));
@@ -129,7 +129,7 @@ const firstSection = (unlock, route, stages) => {
   return i < 0 ? secs.length : secs[i] === pos ? i + 1 : i;
 };
 
-Promise.all([load("classes"), load("skills"), load("braves"), load("leaders"), load("route"), load("stages")]).then(([list, skills, braves, leaders, route, stages]) => {
+Promise.all([load("classes"), load("skills"), load("braves"), load("leaders"), load("route"), load("quests")]).then(([list, skills, braves, leaders, route, quests]) => {
   const sk = Object.fromEntries(skills.map(x => [x.名前, x]));
   const bv = Object.fromEntries(braves.map(x => [x.名前, x]));
   const ld = Object.fromEntries(leaders.map(x => [x.名前, x]));
@@ -145,7 +145,7 @@ Promise.all([load("classes"), load("skills"), load("braves"), load("leaders"), l
   const id = new URLSearchParams(location.search).get("id");
   const idx = list.findIndex(c => c.id === id);
   if (idx < 0) throw new Error(`id=${id || ""} のクラスは data/classes.json にありません`);
-  const titles = strategyTitles(route, stages);
+  const titles = strategyTitles(route, quests);
   const html = [list[idx]].map(c => {
     const info = kv([["種別", c.種別], ["移動力", c.移動力], ["スタミナ", c.スタミナ], ["キャラ", (c.キャラ || []).join("、")], ["解放", c.解放]]);
     const leader = (c.リーダー効果 || "").split("・").filter(Boolean).map(n => ({ 名前: n, 説明: (ld[n] || {}).効果 || "" }));
@@ -166,7 +166,7 @@ Promise.all([load("classes"), load("skills"), load("braves"), load("leaders"), l
       return `<h3>${name}：${rank(e)}</h3>`
         + (e.コメント ? `<p class="memo">${esc(e.コメント)}</p>` : '<p class="empty">(未記入)</p>'); };
     // 総合 → 各段階(段階名は攻略メモの各ページへのリンク)。解放される段階より前は出さない
-    const from = firstSection(c.解放, route, stages);
+    const from = firstSection(c.解放, route, quests);
     const evals = `<h2>評価</h2>${block("総合", ev.総合)}`
       + titles.map((k, i) => i < from ? "" : block(`<a href="strategy.html?p=${i + 1}">${esc(k)}</a>`, ev[k])).join("");
     const forms = c.クラス.split("／");
