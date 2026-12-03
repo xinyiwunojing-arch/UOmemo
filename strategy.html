@@ -29,6 +29,8 @@ th { background:var(--head); white-space:nowrap; }
 .note { color:var(--sub); font-size:.9rem; }
 /* 編成案の装備の表は見出し(キャラ・装備1〜装備4)を出さない */
 .gear thead { display:none; }
+/* 装備の表の空いている欄には斜線を引く(左下から右上へ。線の色は枠線と同じ) */
+.gear td.blank { background:linear-gradient(to top right, transparent calc(50% - .5px), var(--line) 50%, transparent calc(50% + .5px)); }
 /* 前後の段階へのリンク。上はタイトルの上、下は表の後に区切り線を付けて置く(表示切替ボタンから離すため) */
 #pager-bottom { margin-top:2rem; padding-top:.5rem; border-top:1px solid var(--line); }
 #pager-bottom:empty { display:none; }
