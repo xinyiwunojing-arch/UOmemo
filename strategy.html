@@ -245,14 +245,14 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
     if (!(x.名前 in gearUrl)) gearUrl[x.名前] = `item.html?k=${GEAR[j]}&amp;id=${esc(x.id)}`; }));
   const gearCell = v => ({ html: [].concat(v).map(n => gearUrl[n] ? `<a href="${gearUrl[n]}">${esc(n)}</a>` : esc(n)).join("、") });
   const gearRows = rows => rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "id" || k === "キャラ" ? v : gearCell(v)])));
-  // 編成案：編成・前提を1行にまとめ、部隊ごとに「部隊N」の見出し、前列・後列の表、その部隊の装備の表(1人1行)を順に出す
+  // 編成案：編成・前提を1行にまとめ、部隊ごとに「部隊N」の見出し、前列・後列の表、その部隊の装備の表(1人1行。「装備」の見出しで開閉し、最初は閉じておく)を順に出す
   //   メモは箇条書きにする。部隊がある段階だけ最後に★の説明を出す
   const party = s => {
     if (!s) return '<p class="empty">(未記入)</p>';
     const info = [s.編成 && `編成：${s.編成}`, s.前提 && `前提：${s.前提}`].filter(Boolean).join("　");
     const note = s.部隊 && s.部隊.length ? '<p class="note">★はリーダー</p>' : "";
     const units = s.部隊 && s.部隊.length
-      ? s.部隊.map(({ 装備, ...u }, n) => `<h2>部隊${n + 1}</h2>${render(u)}${装備 && 装備.length ? `<div class="gear">${render(gearRows(装備))}</div>` : ""}`).join("")
+      ? s.部隊.map(({ 装備, ...u }, n) => `<h2>部隊${n + 1}</h2>${render(u)}${装備 && 装備.length ? `<details><summary>装備</summary><div class="gear">${render(gearRows(装備))}</div></details>` : ""}`).join("")
       : render(s.部隊);
     return (info ? `<p>${esc(info)}</p>` : "") + units + note + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
   };
