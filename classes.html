@@ -41,8 +41,8 @@ td.rank { text-align:center; white-space:nowrap; font-weight:bold; }
   <div id="classes">読み込み中…</div>
 </main>
 <script>
-// data/classes.json の全クラスを「総合｜クラス｜ネームド」の表で並べる。クラス名は個別ページ(class.html?id=k01 など)へのリンク
-// 表の上のバーを押すたびに「総合評価」「加入順」が切り替わり、🔼(昇順)／🔽(降順)のボタンで向きを切り替える。最初は加入順の昇順
+// data/classes.json の全クラスを「総合｜クラス」の表で並べる。クラス名は個別ページ(class.html?id=k01 など)へのリンク
+// 表の上のバーを押すたびに「総合評価」「加入順」が切り替わり、🔼(昇順)／🔽(降順)のボタンで向きを切り替える。最初は総合評価の昇順
 //   加入順：classes.json の並び(クラスの解放順)
 //   総合評価：S+→S→A+→A→B→C→その他→未記入(降順でも未記入は最後)。同じ評価どうしは加入順(S+ は S と同じ金、A+ は A と同じ色)
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -53,8 +53,8 @@ fetch("data/classes.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw n
   const rankKey = c => { const r = total(c); const i = RANKS.indexOf(r); return i >= 0 ? i : r ? RANKS.length : RANKS.length + 1; };
   const row = c => { const r = total(c);
     return `<tr><td class="rank${RANKS.includes(r) ? " r" + r.replace("+", "") : ""}">${esc(r)}</td>`
-      + `<td><a href="class.html?id=${encodeURIComponent(c.id)}">${esc(c.クラス)}</a></td><td>${esc((c.キャラ || []).join("、"))}</td></tr>`; };
-  let sort = "join", desc = false;
+      + `<td><a href="class.html?id=${encodeURIComponent(c.id)}">${esc(c.クラス)}</a></td></tr>`; };
+  let sort = "rank", desc = false;
   const show = () => {
     const sign = desc ? -1 : 1;
     const rows = list.map((c, i) => [c, i]).sort((a, b) => {
@@ -63,7 +63,7 @@ fetch("data/classes.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw n
       if (ka !== kb && (ka > RANKS.length || kb > RANKS.length)) return ka - kb;  // 未記入はいつも最後
       return sign * (ka - kb || a[1] - b[1]);
     });
-    document.getElementById("classes").innerHTML = `<div class="wrap"><table><thead><tr><th>総合</th><th>クラス</th><th>ネームド</th></tr></thead>`
+    document.getElementById("classes").innerHTML = `<div class="wrap"><table><thead><tr><th>総合</th><th>クラス</th></tr></thead>`
       + `<tbody>${rows.map(([c]) => row(c)).join("")}</tbody></table></div>`;
     document.querySelectorAll("#bar span").forEach(x => x.classList.toggle("on", x.dataset.sort === sort));
     document.getElementById("dir").textContent = desc ? "🔽" : "🔼";

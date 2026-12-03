@@ -27,6 +27,10 @@ th { background:var(--head); white-space:nowrap; }
 #tabs span + span { border-left:1px solid var(--line); }
 #tabs span.on { background:var(--head); font-weight:bold; }
 .note { color:var(--sub); font-size:.9rem; }
+/* 編成案の装備の表は見出し(キャラ・装備1〜装備4)を出さない */
+.gear thead { display:none; }
+/* 装備の表の空いている欄には斜線を引く(左下から右上へ。線の色は枠線と同じ) */
+.gear td.blank { background:linear-gradient(to top right, transparent calc(50% - .5px), var(--line) 50%, transparent calc(50% + .5px)); }
 /* 前後の段階へのリンク。上はタイトルの上、下は表の後に区切り線を付けて置く(表示切替ボタンから離すため) */
 #pager-bottom { margin-top:2rem; padding-top:.5rem; border-top:1px solid var(--line); }
 #pager-bottom:empty { display:none; }
@@ -55,6 +59,8 @@ td.chk input { width:1.2rem; height:1.2rem; margin:0; }
   td.chk { position:absolute; top:.3rem; right:.4rem; border:none; padding:0; }
   td.chk::before { content:none; }
   td.name { padding-right:2rem; }
+  /* 編成案の装備の表は欄の名前(装備1〜装備4)を出さない。空いている欄も出して4つ並べる */
+  .gear td::before { content:none; }
 }
 </style>
 </head>
@@ -71,7 +77,7 @@ td.chk input { width:1.2rem; height:1.2rem; margin:0; }
 <script>
 // 段階(sections のボス戦で区切ったページ。strategy.html?p=1〜)ごとに、編成案とクエスト一覧を切り替えて表示する
 // p がなければ1ページ目、v=quests ならクエスト一覧、なければ編成案を出す
-// 編成案は data/parties.json の並び順、クエスト一覧は data/route.json の stages に並べた順で全エリアのステージを出す
+// 編成案は data/parties.json の並び順、クエスト一覧は data/route.json の quests に並べた順で全エリアのクエストを出す
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 // 値の形に合わせて表示する(項目名は書きながら決めるため、決め打ちしない)
@@ -83,12 +89,13 @@ function render(v, chk) {
   if (!Array.isArray(v)) v = [v];
   if (v.every(x => typeof x !== "object")) return `<ul>${v.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const keys = [...new Set(v.flatMap(Object.keys))].filter(k => k !== "id");  // id は表示しない
-  const cell = x => x == null ? "" : esc(Array.isArray(x) ? x.join("、") : x);
+  // { html: … } の形で渡したセルは、作ったリンクをそのまま出す(編成案の装備の表で使う)
+  const cell = x => x == null ? "" : x.html != null ? x.html : esc(Array.isArray(x) ? x.join("、") : x);
   const box = r => { const key = String(r.id).includes(":") ? r.id : `${chk}:${r.id}`;
     return `<td class="chk"><input type="checkbox" data-check="${esc(key)}"${checks[key] ? " checked" : ""} aria-label="チェック"></td>`; };
   return `<div class="wrap"><table><thead><tr>${chk ? '<th class="chk">✓</th>' : ""}${keys.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead>
     <tbody>${v.map(r => `<tr>${chk ? box(r) : ""}${keys.map(k => { const c = cell(r[k]);
-      const cls = c === "" ? "blank" : (k === "名前" || k === "クラス") ? "name" : "";  // 名前・クラスはスマホでカードの見出しになる
+      const cls = c === "" ? "blank" : (k === "名前" || k === "クラス" || k === "キャラ") ? "name" : "";  // 名前・クラス・キャラはスマホでカードの見出しになる
       return `<td data-label="${esc(k)}"${cls ? ` class="${cls}"` : ""}>${c}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
@@ -110,51 +117,144 @@ const AREA = { c: "コルニア", d: "ドラケンガルド", e: "エルヘイ�
 
 // parties.json が読めなくてもクエスト一覧は出せるようにする
 // 装備(段階ごとの S の数を数える)が読めなくても、ほかの表示は出せるようにする
-Promise.all([load("route"), load("stages"), load("parties").catch(() => []), load("fieldquests").catch(() => []),
-             ...["weapons", "shields", "accessories"].map(f => load(f).catch(() => []))]).then(([route, stages, parties, fqs, ...gear]) => {
-  const byId = Object.fromEntries(stages.map(s => [s.id, s]));
+// 宝の地図(宝の場所を出す)が読めなくても、ほかの表示は出せるようにする
+Promise.all([load("route"), load("quests"), load("parties").catch(() => []), load("maps").catch(() => []),
+             ...["weapons", "shields", "accessories"].map(f => load(f).catch(() => []))]).then(([route, quests, parties, maps, ...gear]) => {
+  const byId = Object.fromEntries(quests.map(s => [s.id, s]));
+  const mapById = Object.fromEntries(maps.map(m => [m.id, m]));
+  // クエストの id の頭文字：ステージは国(c,d,e,b,a)、フィールドクエストは q、墓所は g、石板は t、宝の地図は m(2文字目が国)
+  // チェックの保存名は、ほかのページと共有するため頭文字ごとに分ける(stages:c01、fieldquests:qc1、maps:mc1、graves:gc、tablets:tc)
+  const CHK = { q: "fieldquests", g: "graves", t: "tablets", m: "maps" };
+  const area = id => AREA[id[0]] || AREA[id[1]] || "";
   // 敵Lv は名前の後ろに「(Lv.N)」として付け、列としては出さない
-  // 加入キャラは「加入：○○」として解放要素の先頭にまとめ、列としては出さない
-  // 解放拠点は「拠点：○○」として加入の次にまとめ、列としては出さない
+  // 解放要素の列には、加入キャラ(「加入：○○」)、解放拠点(「拠点：○○」)、解放要素を順にまとめる
+  // 発生場所があるクエストは「発生：○○」と備考を出す。宝の地図は「入手：(地図を手に入れる場所)」と宝の場所(maps.json)を出す
   const row = s => {
     const parts = [];
+    if (s.種類 === "トレジャー") parts.push(`入手：${s.発生場所}`, mapById[s.id] && `宝の場所：${mapById[s.id].宝の場所}`);
+    else if (s.発生場所) parts.push(`発生：${s.発生場所}`, s.備考);
     if (s.加入キャラ && s.加入キャラ.length) parts.push(`加入：${s.加入キャラ.join("、")}`);
     if (s.解放拠点 && s.解放拠点.length) parts.push(`拠点：${s.解放拠点.join("、")}`);
     if (s.解放要素 && s.解放要素.length) parts.push(...s.解放要素);
-    return { id: s.id, 名前: s.敵Lv != null ? `${s.名前}(Lv.${s.敵Lv})` : s.名前, エリア: AREA[s.id[0]] || "", 解放要素: parts.join("\n"),
-             報酬: s.報酬 || "" };
+    return { id: CHK[s.id[0]] ? `${CHK[s.id[0]]}:${s.id}` : s.id, 名前: s.敵Lv != null ? `${s.名前}(Lv.${s.敵Lv})` : s.名前, エリア: area(s.id),
+             解放要素: parts.filter(Boolean).join("\n"), 報酬: s.報酬 || "" };
   };
-  // フィールドクエストは、発生場所を解放したステージ(解放拠点、または解放要素の「施設：○○」)の直後に出す
-  // id を「fieldquests:qc1」にして、チェックを field.html と共有する
-  // 発生場所では決まらないフィールドクエストの置き場所(id → [[直後に置くステージ, 名前に付ける区分], …])
-  // 古代の魔法陣は最初の魔法陣で受注し、最後の魔法陣でクリアする。受注の行はチェックを field.html と共有しない
-  const FQ_PLACE = { qc2: [["c27", "受注"], ["c36", "クリア"]], qc5: [["c02", ""]], qc19: [["c29", ""]], qa1: [["a07", ""]] };
-  // 区分が「受注」の行は備考(加入など)だけ、「クリア」の行は報酬だけを出す。区分がなければ両方出す
-  const fqRow = (f, tag = "") => ({ id: `fieldquests:${f.id}${tag === "受注" ? "-受注" : ""}`, 名前: `${f.名前}(フィールド${tag ? `・${tag}` : ""})`, エリア: AREA[f.id[1]] || "",
-                        解放要素: [`発生：${f.発生場所}`, tag !== "クリア" && f.備考].filter(Boolean).join("\n"), 報酬: tag !== "受注" && f.報酬 || "" });
-  const fqAfter = s => fqs.flatMap(f => FQ_PLACE[f.id]
-    ? FQ_PLACE[f.id].filter(([id]) => id === s.id).map(([, tag]) => fqRow(f, tag))
-    : (s.解放拠点 || []).includes(f.発生場所) || (s.解放要素 || []).includes(`施設：${f.発生場所}`) ? [fqRow(f)] : []);
   // ボス戦の後ろで区切る。最後のボス(一角獣の覇王)のページはその後のステージまで含める
+  // ボス戦の後に続くステージ以外のクエスト(フィールドクエスト・墓所・石板・宝の地図)はボス戦と同じページに入れ、次のステージから新しいページにする
   const secs = route.sections || [];
+  const isStage = id => /^[cdeba]\d/.test(id);
   const groups = [[]];
-  route.stages.forEach(id => { groups[groups.length - 1].push(id); if (secs.slice(0, -1).includes(id)) groups.push([]); });
+  let cut = false;
+  route.quests.forEach(id => {
+    if (cut && isStage(id)) { groups.push([]); cut = false; }
+    groups[groups.length - 1].push(id);
+    if (secs.slice(0, -1).includes(id)) cut = true;
+  });
   const nameOf = id => byId[id] ? byId[id].名前 : id;
   // 段階名は route.json の sectionNames(例：コルニア編)。なければ区切りのボス戦の名前＋「まで」
   const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
-  // おすすめ度がこの段階(段階名。例：コルニア編)で S の装備の種類の数
-  const sCount = i => `この段階のS装備：${gear.flat().filter(x => (x.おすすめ度 || {})[titles[i]] === "S").length}個`;
+  // 入手数：route.json の並びで、その段階の最後のクエストまでに手に入る数を入手方法の文から数える
+  //   段階の区切りのボス戦で手に入るもの(報酬・解放される店・加入キャラの初期装備)は、使えるのが次の段階からなので次の段階から数える
+  //     ボス戦の後のステージ以外のクエスト(石板・宝の地図・墓所など)はボス戦と同じページに出すが、その報酬も次の段階から数える
+  //     最終章のボス戦(一角獣の覇王)で手に入るものは、使う場面がないので数えない
+  //   クエスト報酬・宝の地図 → そのクエストまでなら1 / 初期装備 → そのキャラが加入するクエストまでなら1
+  //     クエストで加入しないキャラは JOIN_STAGE の段階から1(アーマリアは闘技場制覇で加入するのでドラケンガルド後編から)
+  //   「…に変わる)」「…が付く)」とある入手先は、持っているものの性能が上がるだけなので数えない(一角獣の指輪・乙女の指輪)
+  //   店 → その拠点を解放するクエストまでなら在庫の数(書いていなければ1。拠点が解放されたときから買え、在庫は補充されないとして数える)
+  //   闇商人 → そのエリアの最初の編から在庫の数(闇商人は「司祭の行方」クリア後なので、コルニアの闇商人だけはドラケンガルド前編から)
+  //   闘技場(ランクバトル・コロシアムコイン) → ドラケンガルド後編から1(闘技場は前編の最後の「もう一人の王子」で解放される)
+  //   段階の番号(0始まり)：0 コルニア編、1 ドラケンガルド前編、2 ドラケンガルド後編、3 エルヘイム編、4 バストリアス編、5 アルビオン編、6 最終章
+  //   フィールド(○○周辺) → その拠点を解放するクエストまでなら1。「△△加入後」とあれば、そのキャラの加入も待つ
+  //     拠点の解放と関係なく行ける場所(FREE)は、キャラの加入だけを待つ
+  //   天のかけらなど、時期がデータから決まらない入手先(拠点やキャラが見つからないフィールドを含む)は数えず、あれば「＋α」を付ける
+  const pos = Object.fromEntries(route.quests.map((id, n) => [id, n]));
+  const first = (m, k, n) => { if (!(k in m) || n < m[k]) m[k] = n; };
+  const questPos = {}, joinPos = {}, basePos = {};
+  quests.forEach(s => {
+    const n = pos[s.id];
+    if (n == null) return;
+    first(questPos, s.名前, n);
+    (s.加入キャラ || []).forEach(c => first(joinPos, c, n));
+    ((s.備考 || "").match(/加入：([^(]+)/) || [])[1]?.split("、").forEach(c => first(joinPos, c, n));
+    (s.解放拠点 || []).forEach(b => first(basePos, b, n));
+  });
+  const mapPos = Object.fromEntries(maps.map(m => [m.名前, pos[m.id]]));
+  const FREE = ["エスポア教会"];
+  const JOIN_STAGE = { アーマリア: 2 };
+  const AREA_STAGE = { コルニア: 0, ドラケンガルド: 1, エルヘイム: 3, バストリアス: 4, アルビオン: 5 };
+  const count = (x, end, i) => {
+    let n = 0, unknown = false;
+    const boss = secs[i] in pos ? pos[secs[i]] : -1;
+    const add = (at, k = 1) => { if (at == null) unknown = true; else if (at <= end && at !== boss) n += k; };
+    (x.入手方法 || "").split("／").forEach(s => {
+      let m;
+      if ((m = s.match(/^購入\(([^)]*)\)：(.*)$/))) {
+        // 在庫の書き方：「在庫2」(全店) / 「在庫：城塞都市ラージョンは2」「在庫：ドラケンガルド・エルヘイムは2、…」(拠点名かエリア名ごと)
+        const st = m[1].split("在庫")[1] || "";
+        const all = /^\d/.test(st) ? Number(st.match(/^\d+/)[0]) : 1;
+        const per = {};
+        if (st.startsWith("：")) st.slice(1).split("、").forEach(e => { const [k, v] = e.split("は"); k.split("・").forEach(z => per[z] = Number(v)); });
+        for (const [, a, ts] of m[2].matchAll(/([^、(]+)\(([^)]*)\)/g))
+          ts.split("、").forEach(b => {
+            const k = per[b] || per[a] || all;
+            if (b !== "闇商人") add(basePos[b], k);
+            else if (i >= Math.max(AREA_STAGE[a], 1)) n += k;
+          });
+      } else if (/(に変わる|が付く)\)$/.test(s)) {}
+      else if ((m = s.match(/^クエスト「([^」]*)」/))) add(questPos[m[1]]);
+      else if ((m = s.match(/^宝の地図「([^」]*)」/))) add(mapPos[m[1]]);
+      else if ((m = s.match(/^(.+?)の初期装備/))) m[1].split("、").forEach(c => { if (!(c in JOIN_STAGE)) add(joinPos[c]); else if (i >= JOIN_STAGE[c]) n++; });
+      else if (s.startsWith("闘技場")) { if (i >= 2) n++; }
+      else if ((m = s.match(/^フィールド\(([^)]*?)周辺\)/))) {
+        const at = [FREE.includes(m[1]) ? 0 : basePos[m[1]], ...[...s.matchAll(/([^：、]+?)加入後/g)].map(c => joinPos[c[1]])];
+        add(at.includes(undefined) ? null : Math.max(...at));
+      }
+      else if (s) unknown = true;
+    });
+    return { n, unknown };
+  };
+  // おすすめ装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、種別(剣・槍など)ごとにまとめて並べ、入手数と一緒に出す
+  // 種別は武器・盾・アクセサリの順に、データに出てくる順で並べる。名前は個別ページ(item.html)へのリンク
+  // 最初から開いておき、閉じると種類の数だけ見える
+  const GEAR = ["weapons", "shields", "accessories"];
+  const sList = i => {
+    const end = i < groups.length - 1 ? pos[secs[i]] : pos[groups[i][groups[i].length - 1]];  // 区切りのボス戦まで(最終章はページの最後まで)
+    const types = new Map();
+    gear.forEach((g, j) => g.filter(x => (x.おすすめ度 || {})[titles[i]] === "S").forEach(x => {
+      if (!types.has(x.種別)) types.set(x.種別, []);
+      types.get(x.種別).push([GEAR[j], x]);
+    }));
+    let total = 0, plus = false;
+    const body = `<ul>${[...types.values()].flat().map(([k, x]) => {
+      const c = count(x, end, i);
+      total++; plus = plus || c.unknown;
+      return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${c.n}個${c.unknown ? "＋α" : ""}</li>`;
+    }).join("")}</ul>`;
+    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは天のかけらの交換でも手に入るもの</p>' : "";
+    return `<details open><summary>この段階のおすすめ装備品：${total}種類</summary>${body}${note}</details>`;
+  };
   const q = Number(new URLSearchParams(location.search).get("p"));
   const p = q >= 1 && q <= groups.length ? q : 1;
   const view = new URLSearchParams(location.search).get("v") === "quests" ? "quests" : "party";
   const url = (i, v) => `strategy.html?p=${i + 1}${v === "quests" ? "&v=quests" : ""}`;
   const link = i => `<a href="${url(i, view)}">${esc(titles[i])}</a>`;  // 前後の段階へは今の表示のまま移る
-  // 編成案：編成・前提を1行にまとめ、部隊を前列・後列の表、メモを箇条書きにする。部隊がある段階だけ表の下に★の説明を出す
+  // 装備の表：キャラ以外の列(武器・盾・アクセサリなど)の名前が、おすすめ度の総合が S・A の装備(items.html に出るもの)なら
+  //   個別ページ(item.html)へのリンクにし、それ以外は文字のまま出す
+  const gearUrl = {};
+  gear.forEach((g, j) => g.filter(x => ["S", "A"].includes((x.おすすめ度 || {}).総合)).forEach(x => {
+    if (!(x.名前 in gearUrl)) gearUrl[x.名前] = `item.html?k=${GEAR[j]}&amp;id=${esc(x.id)}`; }));
+  const gearCell = v => ({ html: [].concat(v).map(n => gearUrl[n] ? `<a href="${gearUrl[n]}">${esc(n)}</a>` : esc(n)).join("、") });
+  const gearRows = rows => rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "id" || k === "キャラ" ? v : gearCell(v)])));
+  // 編成案：編成・前提を1行にまとめ、部隊ごとに「部隊N」の見出し、前列・後列の表、その部隊の装備の表(1人1行。「詳細を見る」の見出しで開閉し、最初は閉じておく)を順に出す
+  //   メモは箇条書きにする。部隊がある段階だけ最後に★の説明を出す
   const party = s => {
     if (!s) return '<p class="empty">(未記入)</p>';
     const info = [s.編成 && `編成：${s.編成}`, s.前提 && `前提：${s.前提}`].filter(Boolean).join("　");
     const note = s.部隊 && s.部隊.length ? '<p class="note">★はリーダー</p>' : "";
-    return (info ? `<p>${esc(info)}</p>` : "") + render(s.部隊) + note + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
+    const units = s.部隊 && s.部隊.length
+      ? s.部隊.map(({ 装備, ...u }, n) => `<h2>部隊${n + 1}</h2>${render(u)}${装備 && 装備.length ? `<details><summary>詳細を見る</summary><div class="gear">${render(gearRows(装備))}</div></details>` : ""}`).join("")
+      : render(s.部隊);
+    return (info ? `<p>${esc(info)}</p>` : "") + units + note + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
   };
   {
     const i = p - 1;
@@ -168,8 +268,8 @@ Promise.all([load("route"), load("stages"), load("parties").catch(() => []), loa
     tabs.querySelectorAll("span").forEach(x => x.classList.toggle("on", x.dataset.v === view));
     tabs.onclick = () => { location.href = url(i, view === "quests" ? "party" : "quests"); };
     document.getElementById("content").innerHTML = view === "quests"
-      ? render(groups[i].flatMap(id => byId[id] ? [row(byId[id]), ...fqAfter(byId[id])] : [{ id, 状態: "stages.json に未登録" }]), "stages")
-      : `<p>${esc(sCount(i))}</p>` + party(parties[i]);
+      ? render(groups[i].map(id => byId[id] ? row(byId[id]) : { id, 状態: "quests.json に未登録" }), "stages")
+      : party(parties[i]) + sList(i);
   }
   document.getElementById("memo").innerHTML = route.memo && route.memo.length ? render(route.memo) : "";
 }).catch(e => {

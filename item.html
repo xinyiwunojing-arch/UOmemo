@@ -74,25 +74,28 @@ const classTable = (x, classes) => { const list = classes.filter(c => x.装備�
 const equipHtml = (x, sk, classes, lv) => {
   const stats = String(x.ステータス || "").split("、").map(s => s.replace(/(\d+%?)$/, " $1"));
   const effects = [x.装備スキル, ...String(x.効果 || "").split("、")].filter(has);
-  const rest = Object.entries(x).filter(([k, v]) => !["id", "名前", "種別", "装備可能クラス", "ステータス", "効果", "装備スキル"].includes(k) && has(v));
+  const rest = Object.entries(x).filter(([k, v]) => !["id", "名前", "種別", "装備可能クラス", "ステータス", "効果", "装備スキル", "おすすめ度"].includes(k) && has(v));
   return `<h2>基本性能</h2><table class="weapon"><tbody><tr>${stats.map(s => `<td>${esc(s)}</td>`).join("")}</tr>`
     + effects.map(s => `<tr><td colspan="${stats.length}">${esc(s)}</td></tr>`).join("")
     + `</tbody></table>`
     + (has(x.装備スキル) ? `<h2>装備スキル</h2>${skillTable(x.装備スキル, sk)}` : "")
     + (k === "weapons" || x.装備可能クラス ? `<h2>装備可能クラス</h2>${classTable(x, classes)}` : "")
-    + rest.map(([k, v]) => `<h2>${esc(k)}</h2>` + (k === "入手方法" ? howTable(v, lv) : k === "おすすめ度" ? rankTable(v)
+    + rest.map(([k, v]) => `<h2>${esc(k)}</h2>` + (k === "入手方法" ? howTable(v, lv)
         : `<p>${esc(Array.isArray(v) ? v.join("、") : v)}</p>`)).join("");
 };
-// おすすめ度(段階名 → S・A・B と 総合)は 段階｜おすすめ度 の表にする。空(まだ入手できない段階)は「-」
-const rankTable = v => typeof v !== "object" ? `<p>${esc(v)}</p>`
-  : `<table class="rank"><tbody>${Object.entries(v).map(([s, r]) => `<tr><th>${esc(s)}</th><td>${esc(r || "-")}</td></tr>`).join("")}</tbody></table>`;
 // 入手方法を「／」で分けて、種類ごとに小見出しを付け、その下に1列の表で並べる(同じ種類のものは1つの小見出しにまとめる)
-//   購入(12000G)：コルニア(港町ウーヴリール、闇商人)→ 購入｜値段(12000G)は表の上に書き、表は エリア｜町 の2列(エリアは同じものを縦にまとめる)
-//   クエスト「名前」：備考 → クエスト｜名前(Lv.)｜備考(Lv は data/stages.json の敵Lv。無いときは名前だけ)　／　闘技場の…・闘技場で… → 闘技場｜…　／　天のかけら交換所で… → 天のかけら交換所｜…
+//   購入(12000G)：コルニア(港町ウーヴリール、闇商人)→ 小見出しを「購入(12000G)」と値段まで1行にし、表は エリア｜町 の2列(エリアは同じものを縦にまとめる)
+//   クエスト「名前」：備考 → クエスト｜名前(Lv.)｜備考(Lv は data/quests.json の敵Lv。無いときは名前だけ)　／　闘技場の…・闘技場で… → 闘技場｜…　／　天のかけら交換所で… → 天のかけら交換所｜…
 //   宝の地図「…」の報酬 → 宝の地図｜「…」の報酬　／　フィールド(…周辺)：… → フィールド｜…周辺：…　／　Aの初期装備 → 初期装備｜A(キャラを1行ずつ。後ろの(…)の注記はキャラ名の後ろに付ける)
 //   それ以外 → その他｜そのまま
+// 購入の在庫(1以外のときだけ書いてある)は、小見出しではなく町の名前の後ろに「(在庫2)」と付ける
+//   「在庫2」は全部の町、「在庫：城塞都市ラージョンは2」「在庫：ドラケンガルド・エルヘイムは2、…」は町かエリアごと
+const stock = s => { const st = s.split("在庫")[1] || "", per = {};
+  if (st.startsWith("：")) st.slice(1).split("、").forEach(e => { const [k, v] = e.split("は"); k.split("・").forEach(z => per[z] = v); });
+  return (area, town) => { const n = per[town] || per[area] || (/^\d/.test(st) ? st : ""); return n ? `${town}(在庫${n})` : town; }; };
 const HOW = [
-  [/^購入\((.+?)\)：(.+)$/, m => ["購入", [...m[2].matchAll(/([^、(]+)\(([^)]+)\)/g)].flatMap(([, area, ts]) => ts.split("、").map(town => [area, town])), m[1]]],
+  [/^購入\((.+?)\)：(.+)$/, m => { const st = stock(m[1]);
+    return ["購入", [...m[2].matchAll(/([^、(]+)\(([^)]+)\)/g)].flatMap(([, area, ts]) => ts.split("、").map(town => [area, st(area, town)])), m[1].split("、")[0]]; }],
   [/^クエスト「(.+?)」(?:：(.+))?$/, m => ["クエスト", [{ q: m[1], note: m[2] || "" }]]],
   [/^闘技場[のでに](.+)$/, m => ["闘技場", [m[1]]]],
   [/^天のかけら交換所で(.+)$/, m => ["天のかけら交換所", [m[1]]]],
@@ -108,7 +111,7 @@ const howTable = (v, lv) => {
     const [kind, rows, price = ""] = r, g = groups.find(g => g.kind === kind && g.price === price);
     g ? g.rows.push(...rows) : groups.push({ kind, rows: [...rows], price });
   });
-  return groups.map(g => `<h3>${esc(g.kind)}</h3>` + (g.price ? `<p>${esc(g.price)}</p>` : "")
+  return groups.map(g => `<h3>${esc(g.kind)}${g.price ? `(${esc(g.price)})` : ""}</h3>`
     + `<table class="how"><tbody>${g.rows.map((r, i, rs) => {
       if (r.q) return `<tr><td>${esc(r.q)}${lv[r.q] ? `(Lv.${lv[r.q]})` : ""}</td><td>${esc(r.note)}</td></tr>`;  // クエスト：名前(Lv.)｜備考
       if (!Array.isArray(r)) return `<tr><td>${esc(r)}</td></tr>`;
@@ -124,12 +127,12 @@ const howTable = (v, lv) => {
   back.href = `items.html?k=${k}`;
   back.textContent = `← おすすめ${KINDS[k]}`;
   const get = f => fetch(`data/${f}.json`, { cache: "no-cache" }).then(r => { if (r.status === 404) return []; if (!r.ok) throw new Error(`data/${f}.json が読めません`); return r.json(); });
-  return Promise.all([get(k), get("skills"), get("classes"), get("stages")]);
-}).then(([list, skills, classes, stages]) => {
+  return Promise.all([get(k), get("skills"), get("classes"), get("quests")]);
+}).then(([list, skills, classes, quests]) => {
   const x = list.find(x => x.id === id);
   if (!x) throw new Error(`id=${id || ""} の${KINDS[k]}は data/${k}.json にありません`);
   document.title = document.getElementById("title").textContent = x.名前;
-  document.getElementById("item").innerHTML = equipHtml(x, Object.fromEntries(skills.map(s => [s.名前, s])), classes, Object.fromEntries(stages.map(s => [s.名前, s.敵Lv])));
+  document.getElementById("item").innerHTML = equipHtml(x, Object.fromEntries(skills.map(s => [s.名前, s])), classes, Object.fromEntries(quests.map(s => [s.名前, s.敵Lv])));
 }).catch(e => {
   document.getElementById("item").innerHTML = `<p class="err">${esc(e.message)}</p>`;
 });
