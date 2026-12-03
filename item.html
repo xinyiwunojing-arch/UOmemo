@@ -65,6 +65,9 @@ const skillTable = (n, sk) => { const x = sk[n] || {};
               ヒット数: x.ヒット数 || "", 命中倍率: x.命中倍率 || "", 特性: x.特性 || "", 説明: x.効果 || "" };
   return `<div class="wrap"><table class="sk"><thead><tr>${Object.keys(r).map(k => `<th>${k}</th>`).join("")}</tr></thead>`
     + `<tbody><tr>${Object.entries(r).map(([k, v]) => `<td data-label="${k}"${k === "名前" ? ' class="name"' : ""}>${esc(v)}</td>`).join("")}</tr></tbody></table></div>`; };
+// 活躍時期：おすすめ度(総合以外)が S・A の段階の最初と最後を「○編～○編」で出す(1段階だけならその段階名だけ。S・A がなければ出さない)
+const period = x => { const st = Object.entries(x.おすすめ度 || {}).filter(([k, v]) => k !== "総合" && (v === "S" || v === "A")).map(([k]) => k);
+  return !st.length ? "" : st.length === 1 ? st[0] : `${st[0]}～${st[st.length - 1]}`; };
 // 装備可能クラス：武器に「装備可能クラス」(classes.json のクラス名の並び)があればそのクラス、なければ classes.json の「武器」が武器の「種別」(剣・槍・斧など)と同じクラスを、
 // 見出しなしの1列の表で出す(クラス名は個別ページへのリンク)。武器と、「装備可能クラス」を書いた装備だけに出す
 const classTable = (x, classes) => { const list = classes.filter(c => x.装備可能クラス ? x.装備可能クラス.includes(c.クラス) : c.武器 === x.種別);
@@ -75,7 +78,8 @@ const equipHtml = (x, sk, classes, lv) => {
   const stats = String(x.ステータス || "").split("、").map(s => s.replace(/(\d+%?)$/, " $1"));
   const effects = [x.装備スキル, ...String(x.効果 || "").split("、")].filter(has);
   const rest = Object.entries(x).filter(([k, v]) => !["id", "名前", "種別", "装備可能クラス", "ステータス", "効果", "装備スキル", "おすすめ度"].includes(k) && has(v));
-  return `<h2>基本性能</h2><table class="weapon"><tbody><tr>${stats.map(s => `<td>${esc(s)}</td>`).join("")}</tr>`
+  return (period(x) ? `<h2>活躍時期</h2><p>${esc(period(x))}</p>` : "")
+    + `<h2>基本性能</h2><table class="weapon"><tbody><tr>${stats.map(s => `<td>${esc(s)}</td>`).join("")}</tr>`
     + effects.map(s => `<tr><td colspan="${stats.length}">${esc(s)}</td></tr>`).join("")
     + `</tbody></table>`
     + (has(x.装備スキル) ? `<h2>装備スキル</h2>${skillTable(x.装備スキル, sk)}` : "")
