@@ -155,6 +155,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
   // 入手数：route.json の並びで、その段階の最後のクエストまでに手に入る数を入手方法の文から数える
   //   段階の区切りのボス戦で手に入るもの(報酬・解放される店・加入キャラの初期装備)は、使えるのが次の段階からなので次の段階から数える
+  //     ボス戦の後のステージ以外のクエスト(石板・宝の地図・墓所など)はボス戦と同じページに出すが、その報酬も次の段階から数える
   //     最終章のボス戦(一角獣の覇王)で手に入るものは、使う場面がないので数えない
   //   クエスト報酬・宝の地図 → そのクエストまでなら1 / 初期装備 → そのキャラが加入するクエストまでなら1
   //     クエストで加入しないキャラは JOIN_STAGE の段階から1(アーマリアは闘技場制覇で加入するのでドラケンガルド後編から)
@@ -217,7 +218,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   // 最初から開いておき、閉じると種類の数だけ見える
   const GEAR = ["weapons", "shields", "accessories"];
   const sList = i => {
-    const end = pos[groups[i][groups[i].length - 1]];
+    const end = i < groups.length - 1 ? pos[secs[i]] : pos[groups[i][groups[i].length - 1]];  // 区切りのボス戦まで(最終章はページの最後まで)
     const types = new Map();
     gear.forEach((g, j) => g.filter(x => (x.おすすめ度 || {})[titles[i]] === "S").forEach(x => {
       if (!types.has(x.種別)) types.set(x.種別, []);
