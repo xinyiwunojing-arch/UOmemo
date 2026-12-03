@@ -156,12 +156,11 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const titles = groups.map((g, i) => (route.sectionNames || [])[i] || `${nameOf(secs[i] || g[g.length - 1])}まで`);
   // 入手数：route.json の並びで、その段階の最後のクエストまでに手に入る数を入手方法の文から数える
   //   段階の区切りのボス戦で手に入るもの(報酬・解放される店・加入キャラの初期装備)は、使えるのが次の段階からなので次の段階から数える
-  //     ボス戦の後のステージ以外のクエスト(石板・宝の地図・墓所など)はボス戦と同じページに出すが、その報酬も次の段階から数える(装備の評価がこの段階で入っていれば、この段階から。下を参照)
+  //     ボス戦の後のステージ以外のクエスト(石板・宝の地図・墓所など)はボス戦と同じページに出すが、その報酬も次の段階から数える
   //     最終章のボス戦(一角獣の覇王)で手に入るものは、使う場面がないので数えない
   //   クエスト報酬・宝の地図 → そのクエストまでなら1 / 初期装備 → そのキャラが加入するクエストまでなら1
   //     クエストで加入しないキャラは JOIN_STAGE の段階から1(アーマリアは闘技場制覇で加入するのでドラケンガルド後編から)
-  //     ボス戦の後のステージ以外のクエスト(同じページに出すもの)の報酬は、その装備のおすすめ度がこの段階で入っていれば、この段階から1
-  //       (route.json の並びはページ分けのためなので、実際に取れる時期は装備の評価が入っている段階で見る。例：王剣コルニクスはコルニア編から)
+  //     QUEST_STAGE のクエストは、route.json の並びと関係なくその段階から1(コルニア地方の石板(王剣コルニクス)は制限なしで取れるのでコルニア編から)
   //   「…に変わる)」「…が付く)」とある入手先は、持っているものの性能が上がるだけなので数えない(一角獣の指輪・乙女の指輪)
   //   店 → その拠点を解放するクエストまでなら在庫の数(書いていなければ1。拠点が解放されたときから買え、在庫は補充されないとして数える)
   //   闇商人 → そのエリアの最初の編から在庫の数(闇商人は「司祭の行方」クリア後なので、コルニアの闇商人だけはドラケンガルド前編から)
@@ -186,14 +185,12 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const mapPos = Object.fromEntries(maps.map(m => [m.名前, pos[m.id]]));
   const FREE = ["エスポア教会"];
   const JOIN_STAGE = { アーマリア: 2 };
+  const QUEST_STAGE = { コルニア地方の石板: 0 };
   const AREA_STAGE = { コルニア: 0, ドラケンガルド: 1, エルヘイム: 3, バストリアス: 4, アルビオン: 5 };
   const count = (x, end, i) => {
     let n = 0, unknown = false;
     const boss = secs[i] in pos ? pos[secs[i]] : -1;
     const add = (at, k = 1) => { if (at == null) unknown = true; else if (at <= end && at !== boss) n += k; };
-    const pageEnd = pos[groups[i][groups[i].length - 1]];
-    const rated = !!(x.おすすめ度 || {})[titles[i]];
-    const addQ = at => { if (rated && at != null && at > end && at <= pageEnd) n++; else add(at); };
     (x.入手方法 || "").split("／").forEach(s => {
       let m;
       if ((m = s.match(/^購入\(([^)]*)\)：(.*)$/))) {
@@ -209,8 +206,8 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
             else if (i >= Math.max(AREA_STAGE[a], 1)) n += k;
           });
       } else if (/(に変わる|が付く)\)$/.test(s)) {}
-      else if ((m = s.match(/^クエスト「([^」]*)」/))) addQ(questPos[m[1]]);
-      else if ((m = s.match(/^宝の地図「([^」]*)」/))) addQ(mapPos[m[1]]);
+      else if ((m = s.match(/^クエスト「([^」]*)」/))) { if (!(m[1] in QUEST_STAGE)) add(questPos[m[1]]); else if (i >= QUEST_STAGE[m[1]]) n++; }
+      else if ((m = s.match(/^宝の地図「([^」]*)」/))) add(mapPos[m[1]]);
       else if ((m = s.match(/^(.+?)の初期装備/))) m[1].split("、").forEach(c => { if (!(c in JOIN_STAGE)) add(joinPos[c]); else if (i >= JOIN_STAGE[c]) n++; });
       else if (s.startsWith("闘技場")) { if (i >= 2) n++; }
       else if (s.startsWith("天のかけら交換所")) {
