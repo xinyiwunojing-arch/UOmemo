@@ -228,6 +228,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   // おすすめ装備品：おすすめ度がこの段階(段階名。例：コルニア編)で S の装備を、種別(剣・槍など)ごとにまとめて並べ、入手数と一緒に出す
   // 種別は武器・盾・アクセサリの順に、データに出てくる順で並べる。名前は個別ページ(item.html)へのリンク
   // 最初から開いておき、閉じると種類の数だけ見える
+  // 編成案に装備が入っている段階は「使用数/入手数」で出す(使用数は編成案の装備の表に出てくる回数)
   const GEAR = ["weapons", "shields", "accessories"];
   const sList = i => {
     const end = i < groups.length - 1 ? pos[secs[i]] : pos[groups[i][groups[i].length - 1]];  // 区切りのボス戦まで(最終章はページの最後まで)
@@ -236,13 +237,16 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
       if (!types.has(x.種別)) types.set(x.種別, []);
       types.get(x.種別).push([GEAR[j], x]);
     }));
+    const rows = ((parties[i] || {}).部隊 || []).flatMap(u => u.装備 || []);
+    const used = {};
+    rows.forEach(r => Object.entries(r).forEach(([k, v]) => { if (k !== "id" && k !== "キャラ") [].concat(v).filter(Boolean).forEach(n => used[n] = (used[n] || 0) + 1); }));
     let total = 0, plus = false;
     const body = `<ul>${[...types.values()].flat().map(([k, x]) => {
       const c = count(x, end, i);
       total++; plus = plus || c.unknown;
-      return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${c.n}個${c.unknown ? "＋α" : ""}</li>`;
+      return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${rows.length ? `${used[x.名前] || 0}/${c.n}` : `${c.n}個`}${c.unknown ? "＋α" : ""}</li>`;
     }).join("")}</ul>`;
-    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは時期がまだ記録されていない入手先(天のかけらの交換など)でも手に入るもの</p>' : "";
+    const note = plus || rows.length ? `<p class="note">${rows.length ? "使用数/入手数。" : ""}入手数はこの段階の最後までに手に入る数${plus ? "。＋αは時期がまだ記録されていない入手先(天のかけらの交換など)でも手に入るもの" : ""}</p>` : "";
     return `<details open><summary>この段階のおすすめ装備品：${total}種類</summary>${body}${note}</details>`;
   };
   const q = Number(new URLSearchParams(location.search).get("p"));
