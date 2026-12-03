@@ -254,10 +254,10 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const view = new URLSearchParams(location.search).get("v") === "quests" ? "quests" : "party";
   const url = (i, v) => `strategy.html?p=${i + 1}${v === "quests" ? "&v=quests" : ""}`;
   const link = i => `<a href="${url(i, view)}">${esc(titles[i])}</a>`;  // 前後の段階へは今の表示のまま移る
-  // 装備の表：キャラ以外の列(武器・盾・アクセサリなど)の名前が、おすすめ度の総合が S・A の装備(items.html に出るもの)なら
+  // 装備の表：キャラ以外の列(武器・盾・アクセサリなど)の名前が、おすすめ度(総合以外)にS・A の段階がある装備(item.html に活躍時期が出るもの)なら
   //   個別ページ(item.html)へのリンクにし、それ以外は文字のまま出す
   const gearUrl = {};
-  gear.forEach((g, j) => g.filter(x => ["S", "A"].includes((x.おすすめ度 || {}).総合)).forEach(x => {
+  gear.forEach((g, j) => g.filter(x => Object.entries(x.おすすめ度 || {}).some(([k, v]) => k !== "総合" && ["S", "A"].includes(v))).forEach(x => {
     if (!(x.名前 in gearUrl)) gearUrl[x.名前] = `item.html?k=${GEAR[j]}&amp;id=${esc(x.id)}`; }));
   const gearCell = v => ({ html: [].concat(v).map(n => gearUrl[n] ? `<a href="${gearUrl[n]}">${esc(n)}</a>` : esc(n)).join("、") });
   const gearRows = rows => rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "id" || k === "キャラ" ? v : gearCell(v)])));
