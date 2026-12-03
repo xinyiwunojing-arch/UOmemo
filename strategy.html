@@ -57,9 +57,8 @@ td.chk input { width:1.2rem; height:1.2rem; margin:0; }
   td.chk { position:absolute; top:.3rem; right:.4rem; border:none; padding:0; }
   td.chk::before { content:none; }
   td.name { padding-right:2rem; }
-  /* 編成案の装備の表は欄の名前(装備1〜装備4)を出さず、空いている欄も出さない */
+  /* 編成案の装備の表は欄の名前(装備1〜装備4)を出さない。空いている欄も出して4つ並べる */
   .gear td::before { content:none; }
-  .gear td.blank { display:none; }
 }
 </style>
 </head>
