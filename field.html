@@ -76,7 +76,6 @@ const KINDS = {
                                       "クエスト報酬：初級指南書、勲章×5、軍資金2000G"] },
   stones: { title: "環状列石", notes: ["※イシリオンの加入が必要(調べると隕鉄石を入手)"] },
   fielditems: { title: "フィールドアイテム", notes: [] },
-  fieldquests: { title: "フィールドクエスト", notes: [] },
   skyshards: { title: "天のかけら交換所", group: "解放", notes: [
     "※サブクエスト「天翼騎士」のクリア後に発生するフィールドクエスト「天使の願い」で利用可能",
     "※天のかけらを累計で何個交換したかに応じて品物が増え、累計100個で全品解放",
@@ -120,9 +119,7 @@ const kind = KINDS[k];
 if (!kind) {
   document.getElementById("title").textContent = "読み込みエラー";
   document.getElementById("list").innerHTML = `<p class="err">${esc(k)} は未対応です</p>`;
-} else Promise.all([load(k === "fieldquests" ? "quests" : k), load("quests").catch(() => [])]).then(([list, quests]) => {
-  // フィールドクエストは quests.json のうち id が q で始まるもの(種類や id は表に出さない)
-  if (k === "fieldquests") list = list.filter(x => x.id[0] === "q").map(({ 種類, ...r }) => r);
+} else Promise.all([load(k), load("quests").catch(() => [])]).then(([list, quests]) => {
   // 墓所・石板・宝の地図のクエストの報酬は quests.json に持たせている(墓所・石板は国ごとに1件で id は gc・tc など、地図は mc1 など地図と同じ id)
   const reward = Object.fromEntries(quests.map(q => [q.id, q.報酬]));
   if (k === "maps") list = list.map(({ 報酬, ...m }) => ({ ...m, 報酬: reward[m.id] ?? 報酬 }));
