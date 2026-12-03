@@ -61,6 +61,7 @@ th { background:var(--head); white-space:nowrap; }
   table.sk td.name::before, table.sk td[data-label="説明"]::before, table.sk td[data-label="消費"]::before { content:none; }
 }
 table.kv th { width:7em; }
+td.num { text-align:right; }  /* 成長率の数値は右寄せ */
 h3 { font-size:1rem; margin:1rem 0 .4rem; }
 /* 雇用場所の CC前／CC後 切り替えボタン */
 .tabs { display:flex; gap:.4rem; margin:.6rem 0; }
@@ -78,7 +79,7 @@ h3 { font-size:1rem; margin:1rem 0 .4rem; }
 <script>
 // data/classes.json のクラスを1つ(class.html?id=k01 など)、「基本情報」「各スキル」「成長率」の表で表示する
 // 成長率は classes.json の「成長率」(クラス名 → {HP, 物攻, …, 合計})を、ページの一番下に縦の表にして出す(スマホでも表のまま)
-//   クラス名の見出しの下を ランク(F〜S)｜数値 の2列にする。合計はランクがないので2列をつなげる
+//   クラス名の見出しの下を ランク(F〜S)｜数値 の2列にする(数値は右寄せ)。合計はランクがないので2列をつなげる
 // 雇用場所は classes.json の「雇用場所」(エリア名 → [{拠点, レベル}, …]。性別が決まっている拠点は名前の後ろに(♂)(♀)(♂♀))をスキルの後に、エリアごとの小見出しと 拠点｜レベル の表にして出す(スマホでも表のまま)
 // CC できるクラス(名前が「ロード／ハイロード」の形)は「ロード」「ハイロード」ごとに分けて書き、ボタンで切り替える。雇用場所が書いてある方だけボタンを出す
 // どちらにも書いていなければ(雇用できないクラス)見出しごと出さない
@@ -131,7 +132,7 @@ Promise.all([load("classes"), load("skills"), load("braves"), load("leaders")]).
     const growth = !gForms.length ? render(null) : `<div class="wrap"><table class="hr"><thead><tr><th>ステータス</th>`
       + gForms.map(f => `<th colspan="2">${esc(f)}</th>`).join("") + `</tr></thead><tbody>`
       + Object.keys(c.成長率[gForms[0]]).map(k => `<tr><th>${esc(k)}</th>` + gForms.map(f => { const n = c.成長率[f][k];
-          return k === "合計" ? `<td colspan="2">${esc(n)}</td>` : `<td>${rank(n)}</td><td>${esc(n)}</td>`; }).join("") + `</tr>`).join("")
+          return k === "合計" ? `<td colspan="2" class="num">${esc(n)}</td>` : `<td>${rank(n)}</td><td class="num">${esc(n)}</td>`; }).join("") + `</tr>`).join("")
       + `</tbody></table></div>`;
     const leader = (c.リーダー効果 || "").split("・").filter(Boolean).map(n => ({ 名前: n, 説明: (ld[n] || {}).効果 || "" }));
     // 習得Lvは名前の後ろに付ける。威力などは appmedia の項目と同じものを並べる
