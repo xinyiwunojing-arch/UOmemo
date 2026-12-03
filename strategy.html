@@ -27,6 +27,8 @@ th { background:var(--head); white-space:nowrap; }
 #tabs span + span { border-left:1px solid var(--line); }
 #tabs span.on { background:var(--head); font-weight:bold; }
 .note { color:var(--sub); font-size:.9rem; }
+/* 編成案の装備の表は見出し(キャラ・装備1〜装備4)を出さない */
+.gear thead { display:none; }
 /* 前後の段階へのリンク。上はタイトルの上、下は表の後に区切り線を付けて置く(表示切替ボタンから離すため) */
 #pager-bottom { margin-top:2rem; padding-top:.5rem; border-top:1px solid var(--line); }
 #pager-bottom:empty { display:none; }
@@ -55,6 +57,9 @@ td.chk input { width:1.2rem; height:1.2rem; margin:0; }
   td.chk { position:absolute; top:.3rem; right:.4rem; border:none; padding:0; }
   td.chk::before { content:none; }
   td.name { padding-right:2rem; }
+  /* 編成案の装備の表は欄の名前(装備1〜装備4)を出さず、空いている欄も出さない */
+  .gear td::before { content:none; }
+  .gear td.blank { display:none; }
 }
 </style>
 </head>
@@ -244,7 +249,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
     const info = [s.編成 && `編成：${s.編成}`, s.前提 && `前提：${s.前提}`].filter(Boolean).join("　");
     const note = s.部隊 && s.部隊.length ? '<p class="note">★はリーダー</p>' : "";
     const units = s.部隊 && s.部隊.length
-      ? s.部隊.map(({ 装備, ...u }, n) => `<h2>部隊${n + 1}</h2>${render(u)}${装備 && 装備.length ? render(gearRows(装備)) : ""}`).join("")
+      ? s.部隊.map(({ 装備, ...u }, n) => `<h2>部隊${n + 1}</h2>${render(u)}${装備 && 装備.length ? `<div class="gear">${render(gearRows(装備))}</div>` : ""}`).join("")
       : render(s.部隊);
     return (info ? `<p>${esc(info)}</p>` : "") + units + note + (s.メモ && s.メモ.length ? `<h2>メモ</h2>${render(s.メモ)}` : "");
   };
