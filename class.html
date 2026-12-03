@@ -76,7 +76,8 @@ h3 { font-size:1rem; margin:1rem 0 .4rem; }
   <div id="classes">読み込み中…</div>
 </main>
 <script>
-// data/classes.json のクラスを1つ(class.html?id=k01 など)、「基本情報」「各スキル」の表で表示する
+// data/classes.json のクラスを1つ(class.html?id=k01 など)、「基本情報」「成長率」「各スキル」の表で表示する
+// 成長率は classes.json の「成長率」(クラス名 → {HP, 物攻, …, 合計})を、CC前・CC後を1行ずつにした表にする。合計以外は数値の後ろにランク(F〜S)を付ける
 // 雇用場所は classes.json の「雇用場所」(エリア名 → [{拠点, レベル}, …]。性別が決まっている拠点は名前の後ろに(♂)(♀)(♂♀))をスキルの後に、エリアごとの小見出しと 拠点｜レベル の表にして出す(スマホでも表のまま)
 // CC できるクラス(名前が「ロード／ハイロード」の形)は「ロード」「ハイロード」ごとに分けて書き、ボタンで切り替える。雇用場所が書いてある方だけボタンを出す
 // どちらにも書いていなければ(雇用できないクラス)見出しごと出さない
@@ -104,6 +105,9 @@ const load = f => fetch(`data/${f}.json`, { cache: "no-cache" }).then(r => { if 
 const kv = rows => `<div class="wrap"><table class="kv"><tbody>${rows.map(([k, v]) =>
   `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div>`;
 
+// 成長率の数値 → ランク(F:0-49 E:50-69 D:70-89 C:90-109 B:110-129 A:130-149 S:150-)
+const rank = n => n >= 150 ? "S" : n >= 130 ? "A" : n >= 110 ? "B" : n >= 90 ? "C" : n >= 70 ? "D" : n >= 50 ? "E" : "F";
+
 Promise.all([load("classes"), load("skills"), load("braves"), load("leaders")]).then(([list, skills, braves, leaders]) => {
   const sk = Object.fromEntries(skills.map(x => [x.名前, x]));
   const bv = Object.fromEntries(braves.map(x => [x.名前, x]));
@@ -122,6 +126,8 @@ Promise.all([load("classes"), load("skills"), load("braves"), load("leaders")]).
   if (idx < 0) throw new Error(`id=${id || ""} のクラスは data/classes.json にありません`);
   const html = [list[idx]].map(c => {
     const info = kv([["種別", c.種別], ["移動力", c.移動力], ["スタミナ", c.スタミナ], ["キャラ", (c.キャラ || []).join("、")], ["解放", c.解放]]);
+    const growth = Object.entries(c.成長率 || {}).map(([f, s]) => ({ クラス: f,
+      ...Object.fromEntries(Object.entries(s).map(([k, n]) => [k, k === "合計" ? n : `${n}(${rank(n)})`])) }));
     const leader = (c.リーダー効果 || "").split("・").filter(Boolean).map(n => ({ 名前: n, 説明: (ld[n] || {}).効果 || "" }));
     // 習得Lvは名前の後ろに付ける。威力などは appmedia の項目と同じものを並べる
     const skillRow = (n, lv, pre) => { const x = sk[n] || {};
@@ -139,7 +145,7 @@ Promise.all([load("classes"), load("skills"), load("braves"), load("leaders")]).
       ? `<div class="tabs">${hireForms.map((f, i) => `<button type="button" data-form="${i}" aria-pressed="${i === 0}">${esc(f)}</button>`).join("")}</div>`
         + hireForms.map((f, i) => `<div class="form" data-form="${i}"${i ? " hidden" : ""}>${areaTables(f)}</div>`).join("")
       : areaTables(forms[0]));
-    return `<h3>基本情報</h3>${info}`
+    return `<h3>基本情報</h3>${info}<h3>成長率</h3>${render(growth)}`
       + `<h3>リーダー効果</h3>${skt(leader)}<h3>アクティブスキル</h3>${skt(active)}`
       + `<h3>パッシブスキル</h3>${skt(passive)}<h3>ブレイブスキル</h3>${skt(brave)}${hire}`;
   }).join("");
