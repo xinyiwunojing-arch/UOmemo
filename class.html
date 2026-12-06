@@ -128,7 +128,7 @@ Promise.all([load("classes"), load("skills"), load("braves"), load("leaders")]).
   const idx = list.findIndex(c => c.id === id);
   if (idx < 0) throw new Error(`id=${id || ""} のクラスは data/classes.json にありません`);
   const html = [list[idx]].map(c => {
-    const info = kv([["キャラ", (c.キャラ || []).join("、")], ["種別", c.種別], ["移動力", c.移動力], ["スタミナ", c.スタミナ], ["解放", c.解放]]);
+    const info = kv([["キャラ", (c.キャラ || []).join("、")], ["種別", c.種別], ["移動力", c.移動力], ["スタミナ", c.スタミナ], ["編成ボーナス", c.編成ボーナス], ["解放", c.解放]]);
     const gForms = Object.keys(c.成長率 || {});
     const growth = !gForms.length ? render(null) : `<div class="wrap"><table class="hr growth"><thead><tr><th>ステータス</th>`
       + gForms.map(f => `<th colspan="2">${esc(f)}</th>`).join("") + `</tr></thead><tbody>`
