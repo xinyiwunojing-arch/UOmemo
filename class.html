@@ -38,7 +38,7 @@ th { background:var(--head); white-space:nowrap; }
   table.kv tr { display:table-row; border:none; padding:0; margin:0; }
   table.kv th, table.kv td { display:table-cell; border:1px solid var(--line); padding:.35rem .5rem; }
   table.kv td::before { content:none; }
-  /* 雇用場所(hr)はスマホでもエリアごとに1つの表のまま(見出し行も出す) */
+  /* 雇用場所・成長率(hr)はスマホでも1つの表のまま(見出し行も出す) */
   table.hr { display:table; width:100%; }
   table.hr thead { display:table-header-group; }
   table.hr tbody { display:table-row-group; }
@@ -61,6 +61,8 @@ th { background:var(--head); white-space:nowrap; }
   table.sk td.name::before, table.sk td[data-label="説明"]::before, table.sk td[data-label="消費"]::before { content:none; }
 }
 table.kv th { width:7em; }
+td.num { text-align:right; }  /* 成長率の数値は右寄せ */
+td.rank, table.growth th { text-align:center; }  /* 成長率のランクと列名・行名は中央寄せ */
 h3 { font-size:1rem; margin:1rem 0 .4rem; }
 /* 雇用場所の CC前／CC後 切り替えボタン */
 .tabs { display:flex; gap:.4rem; margin:.6rem 0; }
@@ -76,7 +78,9 @@ h3 { font-size:1rem; margin:1rem 0 .4rem; }
   <div id="classes">読み込み中…</div>
 </main>
 <script>
-// data/classes.json のクラスを1つ(class.html?id=k01 など)、「基本情報」「各スキル」の表で表示する
+// data/classes.json のクラスを1つ(class.html?id=k01 など)、「基本情報」「各スキル」「成長率」の表で表示する
+// 成長率は classes.json の「成長率」(クラス名 → {HP, 物攻, …, 合計})を、ページの一番下に縦の表にして出す(スマホでも表のまま)
+//   クラス名の見出しの下を ランク(F〜S)｜数値 の2列にする(ランクと列名・行名は中央寄せ、数値は右寄せ)。合計はランクがないので2列をつなげる
 // 雇用場所は classes.json の「雇用場所」(エリア名 → [{拠点, レベル}, …]。性別が決まっている拠点は名前の後ろに(♂)(♀)(♂♀))をスキルの後に、エリアごとの小見出しと 拠点｜レベル の表にして出す(スマホでも表のまま)
 // CC できるクラス(名前が「ロード／ハイロード」の形)は「ロード」「ハイロード」ごとに分けて書き、ボタンで切り替える。雇用場所が書いてある方だけボタンを出す
 // どちらにも書いていなければ(雇用できないクラス)見出しごと出さない
@@ -104,6 +108,9 @@ const load = f => fetch(`data/${f}.json`, { cache: "no-cache" }).then(r => { if 
 const kv = rows => `<div class="wrap"><table class="kv"><tbody>${rows.map(([k, v]) =>
   `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div>`;
 
+// 成長率の数値 → ランク(F:0-49 E:50-69 D:70-89 C:90-109 B:110-129 A:130-149 S:150-)
+const rank = n => n >= 150 ? "S" : n >= 130 ? "A" : n >= 110 ? "B" : n >= 90 ? "C" : n >= 70 ? "D" : n >= 50 ? "E" : "F";
+
 Promise.all([load("classes"), load("skills"), load("braves"), load("leaders")]).then(([list, skills, braves, leaders]) => {
   const sk = Object.fromEntries(skills.map(x => [x.名前, x]));
   const bv = Object.fromEntries(braves.map(x => [x.名前, x]));
@@ -121,7 +128,13 @@ Promise.all([load("classes"), load("skills"), load("braves"), load("leaders")]).
   const idx = list.findIndex(c => c.id === id);
   if (idx < 0) throw new Error(`id=${id || ""} のクラスは data/classes.json にありません`);
   const html = [list[idx]].map(c => {
-    const info = kv([["種別", c.種別], ["移動力", c.移動力], ["スタミナ", c.スタミナ], ["キャラ", (c.キャラ || []).join("、")], ["解放", c.解放]]);
+    const info = kv([["キャラ", (c.キャラ || []).join("、")], ["種別", c.種別], ["移動力", c.移動力], ["スタミナ", c.スタミナ], ["編成ボーナス", c.編成ボーナス], ["解放", c.解放]]);
+    const gForms = Object.keys(c.成長率 || {});
+    const growth = !gForms.length ? render(null) : `<div class="wrap"><table class="hr growth"><thead><tr><th>ステータス</th>`
+      + gForms.map(f => `<th colspan="2">${esc(f)}</th>`).join("") + `</tr></thead><tbody>`
+      + Object.keys(c.成長率[gForms[0]]).map(k => `<tr><th>${esc(k)}</th>` + gForms.map(f => { const n = c.成長率[f][k];
+          return k === "合計" ? `<td colspan="2" class="num">${esc(n)}</td>` : `<td class="rank">${rank(n)}</td><td class="num">${esc(n)}</td>`; }).join("") + `</tr>`).join("")
+      + `</tbody></table></div>`;
     const leader = (c.リーダー効果 || "").split("・").filter(Boolean).map(n => ({ 名前: n, 説明: (ld[n] || {}).効果 || "" }));
     // 習得Lvは名前の後ろに付ける。威力などは appmedia の項目と同じものを並べる
     const skillRow = (n, lv, pre) => { const x = sk[n] || {};
@@ -141,7 +154,8 @@ Promise.all([load("classes"), load("skills"), load("braves"), load("leaders")]).
       : areaTables(forms[0]));
     return `<h3>基本情報</h3>${info}`
       + `<h3>リーダー効果</h3>${skt(leader)}<h3>アクティブスキル</h3>${skt(active)}`
-      + `<h3>パッシブスキル</h3>${skt(passive)}<h3>ブレイブスキル</h3>${skt(brave)}${hire}`;
+      + `<h3>パッシブスキル</h3>${skt(passive)}<h3>ブレイブスキル</h3>${skt(brave)}${hire}`
+      + `<h2>成長率</h2>${growth}`;
   }).join("");
   const c = list[idx];
   document.title = c.クラス;
