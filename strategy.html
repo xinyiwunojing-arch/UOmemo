@@ -118,8 +118,9 @@ const AREA = { c: "コルニア", d: "ドラケンガルド", e: "エルヘイ�
 // parties.json が読めなくてもクエスト一覧は出せるようにする
 // 装備(段階ごとの S の数を数える)が読めなくても、ほかの表示は出せるようにする
 // 宝の地図(宝の場所を出す)が読めなくても、ほかの表示は出せるようにする
-Promise.all([load("route"), load("quests"), load("parties").catch(() => []), load("maps").catch(() => []),
-             ...["weapons", "shields", "accessories"].map(f => load(f).catch(() => []))]).then(([route, quests, parties, maps, ...gear]) => {
+// 天のかけら(段階ごとに交換したもの)が読めなくても、ほかの表示は出せるようにする
+Promise.all([load("route"), load("quests"), load("parties").catch(() => []), load("maps").catch(() => []), load("shardspots").catch(() => ({})),
+             ...["weapons", "shields", "accessories"].map(f => load(f).catch(() => []))]).then(([route, quests, parties, maps, shards, ...gear]) => {
   const byId = Object.fromEntries(quests.map(s => [s.id, s]));
   const mapById = Object.fromEntries(maps.map(m => [m.id, m]));
   // クエストの id の頭文字：ステージは国(c,d,e,b,a)、フィールドクエストは q、墓所は g、石板は t、宝の地図は m(2文字目が国)
@@ -166,7 +167,8 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   //   段階の番号(0始まり)：0 コルニア編、1 ドラケンガルド前編、2 ドラケンガルド後編、3 エルヘイム編、4 バストリアス編、5 アルビオン編、6 最終章
   //   フィールド(○○周辺) → その拠点を解放するクエストまでなら1。「△△加入後」とあれば、そのキャラの加入も待つ
   //     拠点の解放と関係なく行ける場所(FREE)は、キャラの加入だけを待つ
-  //   天のかけらなど、時期がデータから決まらない入手先(拠点やキャラが見つからないフィールドを含む)は数えず、あれば「＋α」を付ける
+  //   天のかけら交換所 → shardspots.json の区切りごとの交換(段階名ごとに「名前×個数」。×がなければ1個)で、その段階までに交換した数
+  //   時期がデータから決まらない入手先(拠点やキャラが見つからないフィールドを含む)は数えず、あれば「＋α」を付ける
   const pos = Object.fromEntries(route.quests.map((id, n) => [id, n]));
   const first = (m, k, n) => { if (!(k in m) || n < m[k]) m[k] = n; };
   const questPos = {}, joinPos = {}, basePos = {};
@@ -182,6 +184,11 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
   const FREE = ["エスポア教会"];
   const JOIN_STAGE = { アーマリア: 2 };
   const AREA_STAGE = { コルニア: 0, ドラケンガルド: 1, エルヘイム: 3, バストリアス: 4, アルビオン: 5 };
+  const trades = shards.区切りごとの交換 || {};
+  const traded = (name, i) => titles.slice(0, i + 1).reduce((n, t) => n + (trades[t] || []).reduce((k, e) => {
+    const [a, b] = e.split("×");
+    return k + (a === name ? Number(b || 1) : 0);
+  }, 0), 0);
   const count = (x, end, i) => {
     let n = 0, unknown = false;
     const boss = secs[i] in pos ? pos[secs[i]] : -1;
@@ -209,6 +216,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
         const at = [FREE.includes(m[1]) ? 0 : basePos[m[1]], ...[...s.matchAll(/([^：、]+?)加入後/g)].map(c => joinPos[c[1]])];
         add(at.includes(undefined) ? null : Math.max(...at));
       }
+      else if (s.startsWith("天のかけら交換所で")) n += traded(x.名前, i);
       else if (s) unknown = true;
     });
     return { n, unknown };
@@ -230,7 +238,7 @@ Promise.all([load("route"), load("quests"), load("parties").catch(() => []), loa
       total++; plus = plus || c.unknown;
       return `<li><a href="item.html?k=${k}&amp;id=${esc(x.id)}">${esc(x.名前)}</a>：${c.n}個${c.unknown ? "＋α" : ""}</li>`;
     }).join("")}</ul>`;
-    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは天のかけらの交換でも手に入るもの</p>' : "";
+    const note = plus ? '<p class="note">入手数はこの段階の最後までに手に入る数。＋αは時期がデータから決まらない入手先でも手に入るもの</p>' : "";
     return `<details open><summary>この段階のおすすめ装備品：${total}種類</summary>${body}${note}</details>`;
   };
   const q = Number(new URLSearchParams(location.search).get("p"));
